@@ -67,7 +67,7 @@ public class LedgerService {
     @Transactional
     public List<DailySiteBalance> getOrInitDailyBalances(LocalDate date) {
         User user = getCurrentUser();
-        List<Site> activeSites = siteRepo.findByUserIdAndISActiveTrue(user.getId());
+        List<Site> activeSites = siteRepo.findByUserIdAndIsActiveTrue(user.getId());
         List<DailySiteBalance> result = new ArrayList<>();
 
         for (Site site : activeSites) {
