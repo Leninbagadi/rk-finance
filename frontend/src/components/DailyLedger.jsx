@@ -1015,7 +1015,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
   >
     <span>
       {/* Showing <strong>{tableScope === 'RANGE' ? 'Overall Range' : `Daily (${selectedDate})`}</strong> • Filter:{' '} */}
-      <strong>{STATUS_LABELS[statusFilter] || statusFilter}</strong> ({filteredTransactions.length} records)
+      {/* <strong>{STATUS_LABELS[statusFilter] || statusFilter}</strong> ({filteredTransactions.length} records) */}
     </span>
     <button
       type="button"
