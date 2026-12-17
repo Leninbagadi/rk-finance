@@ -7,6 +7,7 @@ const formatMoney = (val) =>
 export default function PendingAndUpi({ selectedDate }) {
   const [pendingTxns, setPendingTxns] = useState([]);
   const [upiLogs, setUpiLogs] = useState([]);
+  const [allTxns, setAllTxns] = useState([]);
 
   const [selectedTxnId, setSelectedTxnId] = useState('');
   const [customerName, setCustomerName] = useState('');
@@ -15,12 +16,14 @@ export default function PendingAndUpi({ selectedDate }) {
   const [referenceNo, setReferenceNo] = useState('');
 
   const loadData = async () => {
-    const [pendRes, upiRes] = await Promise.all([
+    const [pendRes, upiRes, rangeRes] = await Promise.all([
       api.get('/ledger/pending'),
       api.get(`/ledger/upi?date=${selectedDate}`),
+      api.get('/ledger/transactions/range'),
     ]);
     setPendingTxns(pendRes.data);
     setUpiLogs(upiRes.data);
+    setAllTxns(rangeRes.data);
   };
 
   useEffect(() => {
@@ -61,15 +64,120 @@ export default function PendingAndUpi({ selectedDate }) {
     loadData();
   };
 
-  const clientSideList = pendingTxns.filter((t) => Number(t.clientPendingAmount) > 0);
+  const handleRepayMoneySend = async (txn) => {
+    const defaultVal = Math.round(Number(txn.clientPendingAmount) || 0);
+    const amt = window.prompt(
+      `Enter repayment received from ${txn.customerName} (Pending: ${formatMoney(defaultVal)}):`,
+      defaultVal
+    );
+    if (!amt || Number(amt) <= 0) return;
+    const note = window.prompt('Optional remark (e.g. Partial GPay):', '') || '';
+    await api.post(`/ledger/transactions/${txn.id}/repay`, {
+      amount: parseFloat(amt),
+      notes: note,
+    });
+    loadData();
+  };
+
+  const moneySendList = allTxns.filter((t) => t.scenarioType === 'MONEY_SEND');
+  const totalSentPrincipal = moneySendList.reduce((s, t) => s + Number(t.amountSwiped || 0), 0);
+  const totalSentInterest = moneySendList.reduce((s, t) => s + Number(t.interestAmount || 0), 0);
+  const totalSentRepaid = moneySendList.reduce((s, t) => s + Number(t.repaidAmount || 0), 0);
+  const totalSentPending = moneySendList.reduce((s, t) => s + Number(t.clientPendingAmount || 0), 0);
+
+  const clientSideList = pendingTxns.filter(
+    (t) => t.scenarioType !== 'MONEY_SEND' && Number(t.clientPendingAmount) > 0
+  );
   const ourSideList = pendingTxns.filter((t) => Number(t.ourPendingAmount) > 0);
 
   return (
     <div className="page-container">
+      {/* Dedicated Client Money Transfers (Sent Money + Interest + Partial Repayments) */}
+      <div className="card" style={{ marginBottom: '1.25rem' }}>
+        <div className="section-header-row" style={{ marginBottom: '0.75rem' }}>
+          <div>
+            <h3>Client Money Transfers (Principal + Interest &amp; Repayments)</h3>
+            <span className="section-sub">
+              Sent: <strong>{formatMoney(totalSentPrincipal)}</strong> • Interest:{' '}
+              <strong>{formatMoney(totalSentInterest)}</strong> • Repaid:{' '}
+              <strong className="text-green">{formatMoney(totalSentRepaid)}</strong> • Pending:{' '}
+              <strong className="text-red">{formatMoney(totalSentPending)}</strong>
+            </span>
+          </div>
+        </div>
+
+        <table className="mini-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Client</th>
+              <th>Site</th>
+              <th>Principal</th>
+              <th>Interest</th>
+              <th>Total Due</th>
+              <th>Repaid</th>
+              <th>Pending</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {moneySendList.map((t) => {
+              const principal = Number(t.amountSwiped || 0);
+              const interest = Number(t.interestAmount || 0);
+              const totalDue = principal + interest;
+              const repaid = Number(t.repaidAmount || 0);
+              const pending = Number(t.clientPendingAmount || 0);
+              return (
+                <tr key={t.id}>
+                  <td>{t.txnDate}</td>
+                  <td><strong>{t.customerName}</strong></td>
+                  <td><span className="badge">{t.site?.siteCode}</span></td>
+                  <td>{formatMoney(principal)}</td>
+                  <td>{formatMoney(interest)}</td>
+                  <td><strong>{formatMoney(totalDue)}</strong></td>
+                  <td className="text-green"><strong>{formatMoney(repaid)}</strong></td>
+                  <td className={pending > 0 ? 'text-red' : 'text-green'}>
+                    <strong>{formatMoney(pending)}</strong>
+                  </td>
+                  <td>
+                    <span className={`status-badge status-${t.status.toLowerCase()}`}>
+                      {t.status}
+                    </span>
+                  </td>
+                  <td>
+                    {pending > 0 ? (
+                      <button
+                        type="button"
+                        className="btn-sm-primary"
+                        onClick={() => handleRepayMoneySend(t)}
+                      >
+                        Record Payment
+                      </button>
+                    ) : (
+                      <span className="text-green" style={{ fontSize: '0.78rem', fontWeight: 600 }}>
+                        ✓ Settled
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+            {moneySendList.length === 0 && (
+              <tr>
+                <td colSpan="10" className="empty-row">
+                  No client money transfers recorded yet
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
       <div className="two-col-grid">
-        {/* Left: Pending From Client */}
+        {/* Left: Pending From Client (Card Swipes) */}
         <div className="card">
-          <h3>Pending From Clients (To Receive via UPI / Cash)</h3>
+          <h3>Pending From Clients (Swipe Fees Due)</h3>
           <table className="mini-table">
             <thead>
               <tr>

@@ -25,6 +25,8 @@ const STATUS_LABELS = {
   PROCESSING: 'Processing',
   BLOCKED: 'Processing',
   PARTIAL: 'Partial',
+  SETTLED: 'Settled',
+  MONEY_SEND: 'Money Sent',
 };
 
 // Rounded whole-rupee formatter (NO decimals for non-site amounts)
@@ -87,6 +89,11 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
   const [mySidePct, setMySidePct] = useState('');
   const [transferCharge, setTransferCharge] = useState('');
   const [scenarioType, setScenarioType] = useState('PAID');
+  const [entryMode, setEntryMode] = useState('SWIPE'); // 'SWIPE' or 'MONEY_SEND'
+  const [interestPct, setInterestPct] = useState('');
+  const [interestAmount, setInterestAmount] = useState('');
+  const [repaidAmount, setRepaidAmount] = useState('');
+  const [notes, setNotes] = useState('');
 
   // Action Password Gate State
   const [authModal, setAuthModal] = useState({ open: false, mode: null, txn: null });
@@ -154,25 +161,57 @@ const siteFeeOnly = (amt * sPct) / 100;
       ? mySideAmt - siteFeeOnly + trf
       : mySideAmt - siteFeeOnly;
 
+const isMoneySend = entryMode === 'MONEY_SEND';
+  const intPct = parseFloat(interestPct) || 0;
+  const computedInterestAmt =
+    interestAmount !== '' && !Number.isNaN(parseFloat(interestAmount))
+      ? parseFloat(interestAmount)
+      : (amt * intPct) / 100;
+  const initRepaid = parseFloat(repaidAmount) || 0;
+  const transferTotalDue = amt + computedInterestAmt;
+  const transferPending = Math.max(0, transferTotalDue - initRepaid);
+
   const handleAddTransaction = async (e) => {
     e.preventDefault();
-    await api.post('/ledger/transactions', {
-      txnDate: selectedDate,
-      customerName,
-      amountSwiped: amt,
-      siteId,
-      cardType,
-      siteChargePct: sPct,
-      mySidePct: mPct,
-      transferCharge: trf,
-      scenarioType,
-    });
+    if (isMoneySend) {
+      await api.post('/ledger/transactions', {
+        txnDate: selectedDate,
+        customerName,
+        amountSwiped: amt,
+        siteId,
+        cardType: 'TRANSFER',
+        siteChargePct: 0,
+        mySidePct: intPct,
+        transferCharge: trf,
+        interestPct: intPct,
+        interestAmount: computedInterestAmt,
+        repaidAmount: initRepaid,
+        notes,
+        scenarioType: 'MONEY_SEND',
+      });
+    } else {
+      await api.post('/ledger/transactions', {
+        txnDate: selectedDate,
+        customerName,
+        amountSwiped: amt,
+        siteId,
+        cardType,
+        siteChargePct: sPct,
+        mySidePct: mPct,
+        transferCharge: trf,
+        scenarioType,
+      });
+    }
     setCustomerName('');
     setAmountSwiped('');
     setSiteChargePct('');
     setMySidePct('');
     setTransferCharge('');
-    showToast('Entry added to register.', 'success');
+    setInterestPct('');
+    setInterestAmount('');
+    setRepaidAmount('');
+    setNotes('');
+    showToast(isMoneySend ? 'Money Sent entry added.' : 'Entry added to register.', 'success');
     loadDayData();
   };
 
@@ -635,12 +674,144 @@ const siteFeeOnly = (amt * sPct) / 100;
       </div>
 
       {/* 4. New Swipe Entry Form */}
-      {showEntryDrawer && (
+   <div className="section-header-row">
+            <h3>{isMoneySend ? 'New Money Sent (Client Transfer)' : 'New Swipe Entry'}</h3>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                type="button"
+                className={!isMoneySend ? 'btn-primary' : 'btn-secondary'}
+                onClick={() => setEntryMode('SWIPE')}
+              >
+                Card Swipe
+              </button>
+              <button
+                type="button"
+                className={isMoneySend ? 'btn-primary' : 'btn-secondary'}
+                onClick={() => setEntryMode('MONEY_SEND')}
+              >
+                Money Sent (Transfer)
+              </button>
+            </div>
+          </div>
+
+          {isMoneySend ? (
+            <>
+              <div className="form-grid-manual">
+                <div>
+                  <label>1. Client Name *</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Suresh"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label>2. Principal Sent *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="50000"
+                    value={amountSwiped}
+                    onChange={(e) => setAmountSwiped(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label>3. Site (Deducted From) *</label>
+                  <select value={siteId} onChange={(e) => setSiteId(e.target.value)} required>
+                    {sites.map((s) => (
+                      <option key={s.id} value={s.id}>{s.siteCode}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label>4. Interest % (Optional)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="e.g. 2"
+                    value={interestPct}
+                    onChange={(e) => {
+                      setInterestPct(e.target.value);
+                      setInterestAmount('');
+                    }}
+                  />
+                </div>
+                <div>
+                  <label>5. Interest ₹ (Flat Override)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="e.g. 2000"
+                    value={interestAmount}
+                    onChange={(e) => setInterestAmount(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label>6. Transfer Charge</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="0"
+                    value={transferCharge}
+                    onChange={(e) => setTransferCharge(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label>7. Initial Repaid ₹ (If any)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="0"
+                    value={repaidAmount}
+                    onChange={(e) => setRepaidAmount(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label>8. Notes (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Hand loan"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="form-grid-auto">
+                <div>
+                  <label>Interest Charged</label>
+                  <input type="text" className="auto-box" value={formatMoney(computedInterestAmt)} readOnly />
+                </div>
+                <div>
+                  <label>Total Due (Principal + Int)</label>
+                  <input type="text" className="auto-box-payout" value={formatMoney(transferTotalDue)} readOnly />
+                </div>
+                <div>
+                  <label>Pending Balance</label>
+                  <input type="text" className="auto-box" value={formatMoney(transferPending)} readOnly />
+                </div>
+                <div>
+                  <label>Deducted from Site</label>
+                  <input type="text" className="auto-box-profit" value={`-${formatSiteMoney(amt + trf)}`} readOnly />
+                </div>
+                <div>
+                  <button type="submit" className="btn-primary w-full">
+                    <Plus size={16} /> Save Transfer
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : (
+            /* Keep your existing Card Swipe form-grid-manual and form-grid-auto here unchanged */
         <form className="card entry-form" onSubmit={handleAddTransaction}>
           <div className="section-header-row">
             <h3>New Swipe Entry</h3>
             <span className="section-sub">Site charges show decimals; other amounts are rounded</span>
           </div>
+          
 
           <div className="form-grid-manual">
             <div>
