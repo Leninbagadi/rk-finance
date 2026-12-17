@@ -29,6 +29,9 @@ export default function Login({ onLoginSuccess }) {
       setLoading(false);
     }
   };
+  useEffect(() => {
+  api.get('/health').catch(() => {});
+}, []);
 
   return (
     <div className="rk-login-viewport">

@@ -10,7 +10,7 @@ import LogoutModal from './components/LogoutModal';
 import { Palette, UserCheck } from 'lucide-react';
 import './App.css';
 
-const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+const IDLE_TIMEOUT_MS = 2 * 60  * 60 * 1000;
 
 const THEMES = [
   { id: 'navy-corporate', label: 'Navy Corporate (Default)' },
@@ -40,7 +40,6 @@ const [theme, setTheme] = useState(() => localStorage.getItem('rk_theme') || 'na
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('rk_theme', theme);
   }, [theme]);
-
   const handleLogout = useCallback(() => {
     sessionStorage.removeItem('token');
     sessionStorage.removeItem('username');
