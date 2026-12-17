@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import api from '../api';
 import { exportToExcel, exportToPDF } from '../utils/exportReports';
 import {
@@ -83,6 +83,15 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [tableScope, setTableScope] = useState('DAY'); // 'DAY' or 'RANGE'
   const [searchTerm, setSearchTerm] = useState('');
+  const tableRef = useRef(null);
+
+  const applyCardFilter = (scope, status) => {
+    setTableScope(scope);
+    setStatusFilter(status);
+    setTimeout(() => {
+      tableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
+  };
 
   // Manual Entry Fields
   const [customerName, setCustomerName] = useState('');
@@ -518,10 +527,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
         <div className="money-breakdown-grid-6">
           <div
             className={`money-stat-card ${tableScope === 'RANGE' && statusFilter === 'ALL' ? 'selected' : ''}`}
-            onClick={() => {
-              setTableScope('RANGE');
-              setStatusFilter('ALL');
-            }}
+          onClick={() => applyCardFilter('RANGE', 'ALL')}
           >
             <span className="kpi-label">Total Money ({rangeTransactions.length})</span>
             <div className="kpi-value">{formatMoney(overallTotalMoney)}</div>
@@ -529,10 +535,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
 
           <div
             className={`money-stat-card card-paid ${tableScope === 'RANGE' && statusFilter === 'PAID' ? 'selected' : ''}`}
-            onClick={() => {
-              setTableScope('RANGE');
-              setStatusFilter('PAID');
-            }}
+           onClick={() => applyCardFilter('RANGE', 'PAID')}
           >
             <span className="kpi-label">Paid ({rPaidTxns.length})</span>
             <div className="kpi-value text-green">{formatMoney(overallPaid)}</div>
@@ -540,10 +543,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
 
           <div
             className={`money-stat-card card-pending ${tableScope === 'RANGE' && statusFilter === 'PENDING' ? 'selected' : ''}`}
-            onClick={() => {
-              setTableScope('RANGE');
-              setStatusFilter('PENDING');
-            }}
+            onClick={() => applyCardFilter('RANGE', 'PENDING')}
           >
             <span className="kpi-label">Pending ({rPendingTxns.length})</span>
             <div className="kpi-value text-red">{formatMoney(overallPending)}</div>
@@ -551,10 +551,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
 
           <div
             className={`money-stat-card card-upi ${tableScope === 'RANGE' && statusFilter === 'UPI_PAYMENT' ? 'selected' : ''}`}
-            onClick={() => {
-              setTableScope('RANGE');
-              setStatusFilter('UPI_PAYMENT');
-            }}
+            onClick={() => applyCardFilter('RANGE', 'UPI_PAYMENT')}
           >
             <span className="kpi-label">UPI Payment ({rUpiTxns.length})</span>
             <div className="kpi-value" style={{ color: 'var(--accent)' }}>{formatMoney(overallUpi)}</div>
@@ -562,10 +559,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
 
           <div
             className={`money-stat-card card-processing ${tableScope === 'RANGE' && statusFilter === 'PROCESSING' ? 'selected' : ''}`}
-            onClick={() => {
-              setTableScope('RANGE');
-              setStatusFilter('PROCESSING');
-            }}
+            onClick={() => applyCardFilter('RANGE', 'PROCESSING')}
           >
             <span className="kpi-label">Processing ({rProcessingTxns.length})</span>
             <div className="kpi-value text-amber">{formatMoney(overallProcessing)}</div>
@@ -573,10 +567,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
 
           <div
             className="money-stat-card card-profit"
-            onClick={() => {
-              setTableScope('RANGE');
-              setStatusFilter('ALL');
-            }}
+           onClick={() => applyCardFilter('RANGE', 'ALL')}
           >
             <span className="kpi-label">Total Profit / Benefit</span>
             <div className="kpi-value text-green">{formatMoney(overallProfit)}</div>
@@ -588,10 +579,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
       <div className="money-breakdown-grid">
         <div
           className={`money-stat-card ${tableScope === 'DAY' && statusFilter === 'ALL' ? 'selected' : ''}`}
-          onClick={() => {
-            setTableScope('DAY');
-            setStatusFilter('ALL');
-          }}
+          onClick={() => applyCardFilter('DAY', 'ALL')}
         >
           <span className="kpi-label">Daily Total ({selectedDate})</span>
           <div className="kpi-value">{formatMoney(totalAllMoney)}</div>
@@ -602,10 +590,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
 
         <div
           className={`money-stat-card ${tableScope === 'DAY' && statusFilter === 'PAID' ? 'selected' : ''}`}
-          onClick={() => {
-            setTableScope('DAY');
-            setStatusFilter('PAID');
-          }}
+          onClick={() => applyCardFilter('DAY', 'PAID')}
         >
           <span className="kpi-label">Paid ({paidTxns.length})</span>
           <div className="kpi-value text-green">{formatMoney(paidMoney)}</div>
@@ -614,10 +599,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
 
         <div
           className={`money-stat-card ${tableScope === 'DAY' && statusFilter === 'PENDING' ? 'selected' : ''}`}
-          onClick={() => {
-            setTableScope('DAY');
-            setStatusFilter('PENDING');
-          }}
+          onClick={() => applyCardFilter('DAY', 'PENDING')}
         >
           <span className="kpi-label">Pending ({pendingTxns.length})</span>
           <div className="kpi-value text-red">{formatMoney(pendingMoney)}</div>
@@ -626,10 +608,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
 
         <div
           className={`money-stat-card ${tableScope === 'DAY' && statusFilter === 'UPI_PAYMENT' ? 'selected' : ''}`}
-          onClick={() => {
-            setTableScope('DAY');
-            setStatusFilter('UPI_PAYMENT');
-          }}
+          onClick={() => applyCardFilter('DAY', 'UPI_PAYMENT')}
         >
           <span className="kpi-label">UPI Payment ({upiTxns.length})</span>
           <div className="kpi-value" style={{ color: 'var(--accent)' }}>{formatMoney(upiMoney)}</div>
@@ -638,10 +617,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
 
         <div
           className={`money-stat-card ${tableScope === 'DAY' && statusFilter === 'PROCESSING' ? 'selected' : ''}`}
-          onClick={() => {
-            setTableScope('DAY');
-            setStatusFilter('PROCESSING');
-          }}
+          onClick={() => applyCardFilter('DAY', 'PROCESSING')}
         >
           <span className="kpi-label">Processing ({processingTxns.length})</span>
           <div className="kpi-value text-amber">{formatMoney(processingMoney)}</div>
@@ -1020,21 +996,39 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
       )}
 
       {/* 5. Main Ledger Table */}
-      <div className="card table-wrap">
+      <div ref={tableRef} className="card table-wrap" style={{ scrollMarginTop: '20px' }}>
         <div className="filter-bar">
           <div className="filter-pills">
-            {tableScope === 'RANGE' && (
-              <button
-                type="button"
-                className="filter-pill active"
-                onClick={() => {
-                  setTableScope('DAY');
-                  setStatusFilter('ALL');
-                }}
-              >
-                Showing Overall Range • Back to {selectedDate}
-              </button>
-            )}
+            {(tableScope === 'RANGE' || statusFilter !== 'ALL') && (
+  <div
+    style={{
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      padding: '0.5rem 0.85rem',
+      marginBottom: '0.75rem',
+      borderRadius: '8px',
+      background: 'var(--accent-soft, rgba(124, 93, 250, 0.12))',
+      border: '1px solid var(--accent)',
+      fontSize: '0.82rem',
+    }}
+  >
+    <span>
+      Showing <strong>{tableScope === 'RANGE' ? 'Overall Range' : `Daily (${selectedDate})`}</strong> • Filter:{' '}
+      <strong>{STATUS_LABELS[statusFilter] || statusFilter}</strong> ({filteredTransactions.length} records)
+    </span>
+    <button
+      type="button"
+      className="btn-sm-secondary"
+      onClick={() => {
+        setTableScope('DAY');
+        setStatusFilter('ALL');
+      }}
+    >
+      Reset Filter
+    </button>
+  </div>
+)}
             {[
               { key: 'ALL', label: `All (${formatMoney(tableScope === 'RANGE' ? overallTotalMoney : totalAllMoney)})` },
               { key: 'PAID', label: `Paid (${formatMoney(tableScope === 'RANGE' ? overallPaid : paidMoney)})` },
@@ -1082,52 +1076,67 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
             </tr>
           </thead>
           <tbody>
-            {filteredTransactions.map((t, index) => (
-              <tr key={t.id}>
-                <td>{index + 1}</td>
-                <td><strong>{t.customerName}</strong></td>
-                <td className="num">{formatMoney(t.amountSwiped)}</td>
-                <td className="center"><span className="badge">{t.site?.siteCode}</span></td>
-                <td className="center">{t.cardType}</td>
-                <td className="num">{t.siteChargePct}%</td>
-                <td className="num">{t.mySidePct}%</td>
-                <td className="num">{formatMoney(t.transferCharge)}</td>
-                <td className="num">{formatSiteMoney(t.siteGiven)}</td>
-                <td className="num">{formatMoney(t.mySideAmount)}</td>
-                <td className="num"><strong>{formatMoney(t.customerSent)}</strong></td>
-                <td className="num text-green"><strong>{formatMoney(t.benefitProfit)}</strong></td>
-                <td className="center">
-                  <span className={`status-badge status-${t.status.toLowerCase()}`}>
-                    {STATUS_LABELS[t.status] || t.status}
-                  </span>
-                  {t.settledFromPending && t.status === 'UPI_PAYMENT' && (
-                    <div style={{ fontSize: '0.68rem', color: 'var(--success-text)', fontWeight: 600, marginTop: '4px' }}>
-                      ✓ Cleared Pending via UPI
-                    </div>
-                  )}
-                </td>
-                <td className="center">
-                  <div className="action-btn-group">
-                    <button
-                      type="button"
-                      className="icon-action-btn"
-                      title="Edit Entry"
-                      onClick={() => requestActionAuth('EDIT', t)}
-                    >
-                      <Pencil size={13} /> Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-action-btn delete"
-                      title="Delete Entry"
-                      onClick={() => requestActionAuth('DELETE', t)}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+         {filteredTransactions.map((t, index) => {
+  const isTransfer = t.scenarioType === 'MONEY_SEND' || t.cardType === 'TRANSFER';
+  return (
+    <tr key={t.id}>
+      <td>{index + 1}</td>
+      <td><strong>{t.customerName}</strong></td>
+      <td className="num">{formatMoney(t.amountSwiped)}</td>
+      <td className="center"><span className="badge">{t.site?.siteCode}</span></td>
+      <td className="center">{t.cardType}</td>
+      <td className="num">{t.siteChargePct}%</td>
+      <td className="num">{t.mySidePct}%</td>
+      <td className="num">{formatMoney(t.transferCharge)}</td>
+      <td className="num">{formatSiteMoney(t.siteGiven)}</td>
+      <td className="num">{formatMoney(t.mySideAmount)}</td>
+      <td className="num">
+        <strong>{formatMoney(isTransfer ? t.repaidAmount : t.customerSent)}</strong>
+        {isTransfer && (
+          <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+            Repaid
+          </div>
+        )}
+      </td>
+      <td className="num text-green"><strong>{formatMoney(t.benefitProfit)}</strong></td>
+      <td className="center">
+        <span className={`status-badge status-${t.status.toLowerCase()}`}>
+          {STATUS_LABELS[t.status] || t.status}
+        </span>
+        {isTransfer && Number(t.clientPendingAmount) > 0 && (
+          <div style={{ fontSize: '0.7rem', color: '#f43f5e', fontWeight: 700, marginTop: '4px' }}>
+            Due: {formatMoney(t.clientPendingAmount)}
+          </div>
+        )}
+        {t.settledFromPending && t.status === 'UPI_PAYMENT' && (
+          <div style={{ fontSize: '0.68rem', color: 'var(--success-text)', fontWeight: 600, marginTop: '4px' }}>
+            ✓ Cleared Pending via UPI
+          </div>
+        )}
+      </td>
+      <td className="center">
+        <div className="action-btn-group">
+          <button
+            type="button"
+            className="icon-action-btn"
+            title="Edit Entry"
+            onClick={() => requestActionAuth('EDIT', t)}
+          >
+            <Pencil size={13} /> Edit
+          </button>
+          <button
+            type="button"
+            className="icon-action-btn delete"
+            title="Delete Entry"
+            onClick={() => requestActionAuth('DELETE', t)}
+          >
+            <Trash2 size={13} />
+          </button>
+        </div>
+      </td>
+    </tr>
+  );
+})}
             {filteredTransactions.length === 0 && (
               <tr>
                 <td colSpan="14" className="empty-row">
