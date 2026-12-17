@@ -260,4 +260,12 @@ public class LedgerController {
     public UpiPayment addUpiPayment(@RequestBody Map<String, Object> payload) {
         return ledgerService.recordUpiPayment(payload);
     }
+    @PostMapping("/transactions/{id}/repay")
+    public ResponseEntity<Transaction> repayMoneySend(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body) {
+        BigDecimal amount = new BigDecimal(body.get("amount").toString());
+        String notes = body.getOrDefault("notes", "").toString();
+        return ResponseEntity.ok(ledgerService.recordMoneySendRepayment(id, amount, notes));
+    }
 }

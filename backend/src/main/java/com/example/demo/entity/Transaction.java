@@ -81,6 +81,24 @@ public class Transaction {
 
     @Column(name = "created_at")
     private LocalDateTime createdAt = LocalDateTime.now();
+    
+    @Column(name = "interest_amount", precision = 15, scale = 2)
+    private BigDecimal interestAmount = BigDecimal.ZERO;
+
+    @Column(name = "repaid_amount", precision = 15, scale = 2)
+    private BigDecimal repaidAmount = BigDecimal.ZERO;
+
+    @Column(name = "interest_pct", precision = 5, scale = 2)
+    private BigDecimal interestPct = BigDecimal.ZERO;
+
+    public BigDecimal getInterestAmount() { return interestAmount; }
+    public void setInterestAmount(BigDecimal interestAmount) { this.interestAmount = interestAmount != null ? interestAmount : BigDecimal.ZERO; }
+
+    public BigDecimal getRepaidAmount() { return repaidAmount; }
+    public void setRepaidAmount(BigDecimal repaidAmount) { this.repaidAmount = repaidAmount != null ? repaidAmount : BigDecimal.ZERO; }
+
+    public BigDecimal getInterestPct() { return interestPct; }
+    public void setInterestPct(BigDecimal interestPct) { this.interestPct = interestPct != null ? interestPct : BigDecimal.ZERO; }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
