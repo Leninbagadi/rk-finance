@@ -171,8 +171,9 @@ const isMoneySend = entryMode === 'MONEY_SEND';
   const transferTotalDue = amt + computedInterestAmt;
   const transferPending = Math.max(0, transferTotalDue - initRepaid);
 
-  const handleAddTransaction = async (e) => {
-    e.preventDefault();
+const handleAddTransaction = async (e) => {
+  e.preventDefault();
+  try {
     if (isMoneySend) {
       await api.post('/ledger/transactions', {
         txnDate: selectedDate,
@@ -213,7 +214,12 @@ const isMoneySend = entryMode === 'MONEY_SEND';
     setNotes('');
     showToast(isMoneySend ? 'Money Sent entry added.' : 'Entry added to register.', 'success');
     loadDayData();
-  };
+  } catch (err) {
+    console.error('Save transaction failed:', err);
+    const msg = err.response?.data?.message || err.message || 'Failed to save entry.';
+    showToast(msg, 'error');
+  }
+};
 
   const requestActionAuth = (mode, txn) => {
     setActionPassword('');
@@ -673,8 +679,10 @@ const isMoneySend = entryMode === 'MONEY_SEND';
         </div>
       </div>
 
-      {/* 4. New Swipe Entry Form */}
-   <div className="section-header-row">
+     {/* 4. New Swipe / Money Sent Entry Form */}
+      {showEntryDrawer && (
+        <form className="card entry-form" onSubmit={handleAddTransaction}>
+          <div className="section-header-row">
             <h3>{isMoneySend ? 'New Money Sent (Client Transfer)' : 'New Swipe Entry'}</h3>
             <div style={{ display: 'flex', gap: '8px' }}>
               <button
@@ -805,121 +813,117 @@ const isMoneySend = entryMode === 'MONEY_SEND';
               </div>
             </>
           ) : (
-            /* Keep your existing Card Swipe form-grid-manual and form-grid-auto here unchanged */
-        <form className="card entry-form" onSubmit={handleAddTransaction}>
-          <div className="section-header-row">
-            <h3>New Swipe Entry</h3>
-            <span className="section-sub">Site charges show decimals; other amounts are rounded</span>
-          </div>
-          
+            <>
+              <div className="form-grid-manual">
+                <div>
+                  <label>1. Customer Name *</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Raj"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label>2. Amount Swiped *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="100000"
+                    value={amountSwiped}
+                    onChange={(e) => setAmountSwiped(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label>3. Site *</label>
+                  <select value={siteId} onChange={(e) => setSiteId(e.target.value)} required>
+                    {sites.map((s) => (
+                      <option key={s.id} value={s.id}>{s.siteCode}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label>4. Card Type *</label>
+                  <select value={cardType} onChange={(e) => setCardType(e.target.value)} required>
+                    {cards.map((c) => (
+                      <option key={c.id} value={c.cardName}>{c.cardName}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label>5. Site Charge % *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="1.5"
+                    value={siteChargePct}
+                    onChange={(e) => setSiteChargePct(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label>6. My Side % *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="2.0"
+                    value={mySidePct}
+                    onChange={(e) => setMySidePct(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label>7. Transfer Charge *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="20"
+                    value={transferCharge}
+                    onChange={(e) => setTransferCharge(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label>12. Status *</label>
+                  <select value={scenarioType} onChange={(e) => setScenarioType(e.target.value)}>
+                    <option value="PAID">Paid</option>
+                    <option value="PENDING">Pending</option>
+                    <option value="UPI_PAYMENT">UPI Payment</option>
+                    <option value="PROCESSING">Processing (Blocked/Stuck)</option>
+                  </select>
+                </div>
+              </div>
 
-          <div className="form-grid-manual">
-            <div>
-              <label>1. Customer Name *</label>
-              <input
-                type="text"
-                placeholder="e.g. Raj"
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                required
-              />
-            </div>
-            <div>
-              <label>2. Amount Swiped *</label>
-              <input
-                type="number"
-                step="0.01"
-                placeholder="100000"
-                value={amountSwiped}
-                onChange={(e) => setAmountSwiped(e.target.value)}
-                required
-              />
-            </div>
-            <div>
-              <label>3. Site *</label>
-              <select value={siteId} onChange={(e) => setSiteId(e.target.value)} required>
-                {sites.map((s) => (
-                  <option key={s.id} value={s.id}>{s.siteCode}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label>4. Card Type *</label>
-              <select value={cardType} onChange={(e) => setCardType(e.target.value)} required>
-                {cards.map((c) => (
-                  <option key={c.id} value={c.cardName}>{c.cardName}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label>5. Site Charge % *</label>
-              <input
-                type="number"
-                step="0.01"
-                placeholder="1.5"
-                value={siteChargePct}
-                onChange={(e) => setSiteChargePct(e.target.value)}
-                required
-              />
-            </div>
-            <div>
-              <label>6. My Side % *</label>
-              <input
-                type="number"
-                step="0.01"
-                placeholder="2.0"
-                value={mySidePct}
-                onChange={(e) => setMySidePct(e.target.value)}
-                required
-              />
-            </div>
-            <div>
-              <label>7. Transfer Charge *</label>
-              <input
-                type="number"
-                step="0.01"
-                placeholder="20"
-                value={transferCharge}
-                onChange={(e) => setTransferCharge(e.target.value)}
-                required
-              />
-            </div>
-            <div>
-              <label>12. Status *</label>
-              <select value={scenarioType} onChange={(e) => setScenarioType(e.target.value)}>
-                <option value="PAID">Paid</option>
-                <option value="PENDING">Pending</option>
-                <option value="UPI_PAYMENT">UPI Payment</option>
-                <option value="PROCESSING">Processing (Blocked/Stuck)</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="form-grid-auto">
-            <div>
-              <label>8. Site Given (2 Decimals)</label>
-              <input type="text" className="auto-box" value={formatSiteMoney(siteGiven)} readOnly />
-            </div>
-            <div>
-              <label>9. My Side Amount (Rounded)</label>
-              <input type="text" className="auto-box" value={formatMoney(mySideAmt)} readOnly />
-            </div>
-            <div>
-              <label>10. Customer Sent (Rounded)</label>
-              <input type="text" className="auto-box-payout" value={formatMoney(customerSent)} readOnly />
-            </div>
-            <div>
-              <label>11. Net Profit (Rounded)</label>
-              <input type="text" className="auto-box-profit" value={formatMoney(benefitProfit)} readOnly />
-            </div>
-            <div>
-              <button type="submit" className="btn-primary w-full">
-                <Plus size={16} /> Save Entry
-              </button>
-            </div>
-          </div>
+              <div className="form-grid-auto">
+                <div>
+                  <label>8. Site Given (2 Decimals)</label>
+                  <input type="text" className="auto-box" value={formatSiteMoney(siteGiven)} readOnly />
+                </div>
+                <div>
+                  <label>9. My Side Amount (Rounded)</label>
+                  <input type="text" className="auto-box" value={formatMoney(mySideAmt)} readOnly />
+                </div>
+                <div>
+                  <label>10. Customer Sent (Rounded)</label>
+                  <input type="text" className="auto-box-payout" value={formatMoney(customerSent)} readOnly />
+                </div>
+                <div>
+                  <label>11. Net Profit (Rounded)</label>
+                  <input type="text" className="auto-box-profit" value={formatMoney(benefitProfit)} readOnly />
+                </div>
+                <div>
+                  <button type="submit" className="btn-primary w-full">
+                    <Plus size={16} /> Save Entry
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
         </form>
       )}
+       
 
       {/* 5. Main Ledger Table */}
       <div className="card table-wrap">
