@@ -104,8 +104,9 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
 
   // Edit Modal State
   const [editModalOpen, setEditModalOpen] = useState(false);
-  const [editForm, setEditForm] = useState({
+const [editForm, setEditForm] = useState({
     id: null,
+    scenarioType: 'PAID',
     customerName: '',
     amountSwiped: '',
     siteId: '',
@@ -113,6 +114,10 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
     siteChargePct: '',
     mySidePct: '',
     transferCharge: '',
+    interestPct: '',
+    interestAmount: '',
+    repaidAmount: '',
+    notes: '',
     status: 'PAID',
     upiApp: 'PhonePe',
     referenceNo: '',
@@ -239,6 +244,7 @@ const handleAddTransaction = async (e) => {
       if (mode === 'EDIT') {
         setEditForm({
           id: txn.id,
+          scenarioType: txn.scenarioType || txn.status,
           customerName: txn.customerName,
           amountSwiped: txn.amountSwiped,
           siteId: txn.site?.id || '',
@@ -246,12 +252,17 @@ const handleAddTransaction = async (e) => {
           siteChargePct: txn.siteChargePct,
           mySidePct: txn.mySidePct,
           transferCharge: txn.transferCharge,
+          interestPct: txn.interestPct ?? txn.mySidePct ?? '',
+          interestAmount: txn.interestAmount ?? txn.mySideAmount ?? '',
+          repaidAmount: txn.repaidAmount ?? 0,
+          notes: txn.notes || '',
           status: txn.status === 'BLOCKED' ? 'PROCESSING' : txn.status,
           upiApp: 'PhonePe',
           referenceNo: '',
         });
         setEditModalOpen(true);
-      } else if (mode === 'DELETE') {
+      }
+      else if (mode === 'DELETE') {
         await api.delete(`/ledger/transactions/${txn.id}`, {
           headers: { 'X-Action-Password': actionPassword },
         });
@@ -266,25 +277,46 @@ const handleAddTransaction = async (e) => {
     }
   };
 
-  const handleSaveEdit = async (e) => {
+ const handleSaveEdit = async (e) => {
     e.preventDefault();
-    await api.put(
-      `/ledger/transactions/${editForm.id}`,
-      {
-        customerName: editForm.customerName,
-        amountSwiped: parseFloat(editForm.amountSwiped) || 0,
-        siteId: editForm.siteId,
-        cardType: editForm.cardType,
-        siteChargePct: parseFloat(editForm.siteChargePct) || 0,
-        mySidePct: parseFloat(editForm.mySidePct) || 0,
-        transferCharge: parseFloat(editForm.transferCharge) || 0,
-        status: editForm.status,
-        paymentDate: selectedDate,
-        upiApp: editForm.upiApp,
-        referenceNo: editForm.referenceNo,
-      },
-      { headers: { 'X-Action-Password': verifiedPassword } }
-    );
+    const isEditingTransfer = editForm.scenarioType === 'MONEY_SEND';
+    const payload = isEditingTransfer
+      ? {
+          scenarioType: 'MONEY_SEND',
+          customerName: editForm.customerName,
+          amountSwiped: parseFloat(editForm.amountSwiped) || 0,
+          siteId: editForm.siteId,
+          cardType: 'TRANSFER',
+          siteChargePct: 0,
+          mySidePct: parseFloat(editForm.interestPct) || 0,
+          transferCharge: parseFloat(editForm.transferCharge) || 0,
+          interestPct: parseFloat(editForm.interestPct) || 0,
+          interestAmount:
+            editForm.interestAmount !== '' && editForm.interestAmount != null
+              ? parseFloat(editForm.interestAmount)
+              : null,
+          repaidAmount: parseFloat(editForm.repaidAmount) || 0,
+          notes: editForm.notes || '',
+          status: editForm.status,
+        }
+      : {
+          scenarioType: editForm.status,
+          customerName: editForm.customerName,
+          amountSwiped: parseFloat(editForm.amountSwiped) || 0,
+          siteId: editForm.siteId,
+          cardType: editForm.cardType,
+          siteChargePct: parseFloat(editForm.siteChargePct) || 0,
+          mySidePct: parseFloat(editForm.mySidePct) || 0,
+          transferCharge: parseFloat(editForm.transferCharge) || 0,
+          status: editForm.status,
+          paymentDate: selectedDate,
+          upiApp: editForm.upiApp,
+          referenceNo: editForm.referenceNo,
+        };
+
+    await api.put(`/ledger/transactions/${editForm.id}`, payload, {
+      headers: { 'X-Action-Password': verifiedPassword },
+    });
     setEditModalOpen(false);
     setVerifiedPassword('');
     showToast('Entry updated.', 'success');
@@ -1153,127 +1185,213 @@ const handleAddTransaction = async (e) => {
       )}
 
       {/* Modal 2: Edit Transaction */}
+     {/* Modal 2: Edit Transaction */}
       {editModalOpen && (
         <div className="modal-backdrop">
           <div className="modal-card" style={{ maxWidth: '620px' }}>
             <div className="modal-header">
-              <h3>Edit Swipe Entry</h3>
+              <h3>
+                {editForm.scenarioType === 'MONEY_SEND'
+                  ? 'Edit Money Sent (Client Transfer)'
+                  : 'Edit Swipe Entry'}
+              </h3>
               <button type="button" className="modal-close-btn" onClick={() => setEditModalOpen(false)}>
                 <X size={16} />
               </button>
             </div>
             <form onSubmit={handleSaveEdit}>
-              <div className="form-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.9rem' }}>
-                <div>
-                  <label>Customer Name *</label>
-                  <input
-                    type="text"
-                    value={editForm.customerName}
-                    onChange={(e) => setEditForm({ ...editForm, customerName: e.target.value })}
-                    required
-                  />
+              {editForm.scenarioType === 'MONEY_SEND' ? (
+                <div className="form-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.9rem' }}>
+                  <div>
+                    <label>Client Name *</label>
+                    <input
+                      type="text"
+                      value={editForm.customerName}
+                      onChange={(e) => setEditForm({ ...editForm, customerName: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label>Principal Sent *</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={editForm.amountSwiped}
+                      onChange={(e) => setEditForm({ ...editForm, amountSwiped: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label>Site (Deducted From) *</label>
+                    <select
+                      value={editForm.siteId}
+                      onChange={(e) => setEditForm({ ...editForm, siteId: e.target.value })}
+                    >
+                      {sites.map((s) => (
+                        <option key={s.id} value={s.id}>{s.siteCode}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label>Interest %</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={editForm.interestPct}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, interestPct: e.target.value, interestAmount: '' })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label>Interest ₹ (Flat Override)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={editForm.interestAmount}
+                      onChange={(e) => setEditForm({ ...editForm, interestAmount: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label>Transfer Charge</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={editForm.transferCharge}
+                      onChange={(e) => setEditForm({ ...editForm, transferCharge: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label>Repaid Amount ₹</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={editForm.repaidAmount}
+                      onChange={(e) => setEditForm({ ...editForm, repaidAmount: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label>Notes</label>
+                    <input
+                      type="text"
+                      value={editForm.notes}
+                      onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })}
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label>Amount Swiped *</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={editForm.amountSwiped}
-                    onChange={(e) => setEditForm({ ...editForm, amountSwiped: e.target.value })}
-                    required
-                  />
-                </div>
-                <div>
-                  <label>Site *</label>
-                  <select
-                    value={editForm.siteId}
-                    onChange={(e) => setEditForm({ ...editForm, siteId: e.target.value })}
-                  >
-                    {sites.map((s) => (
-                      <option key={s.id} value={s.id}>{s.siteCode}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label>Card Type *</label>
-                  <select
-                    value={editForm.cardType}
-                    onChange={(e) => setEditForm({ ...editForm, cardType: e.target.value })}
-                  >
-                    {cards.map((c) => (
-                      <option key={c.id} value={c.cardName}>{c.cardName}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label>Site Charge % *</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={editForm.siteChargePct}
-                    onChange={(e) => setEditForm({ ...editForm, siteChargePct: e.target.value })}
-                    required
-                  />
-                </div>
-                <div>
-                  <label>My Side % *</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={editForm.mySidePct}
-                    onChange={(e) => setEditForm({ ...editForm, mySidePct: e.target.value })}
-                    required
-                  />
-                </div>
-                <div>
-                  <label>Transfer Charge *</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={editForm.transferCharge}
-                    onChange={(e) => setEditForm({ ...editForm, transferCharge: e.target.value })}
-                    required
-                  />
-                </div>
-                <div>
-                  <label>Status *</label>
-                  <select
-                    value={editForm.status}
-                    onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
-                  >
-                    <option value="PAID">Paid</option>
-                    <option value="PENDING">Pending</option>
-                    <option value="UPI_PAYMENT">UPI Payment</option>
-                    <option value="PROCESSING">Processing (Blocked/Stuck)</option>
-                  </select>
-                </div>
+              ) : (
+                <div className="form-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.9rem' }}>
+                  <div>
+                    <label>Customer Name *</label>
+                    <input
+                      type="text"
+                      value={editForm.customerName}
+                      onChange={(e) => setEditForm({ ...editForm, customerName: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label>Amount Swiped *</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={editForm.amountSwiped}
+                      onChange={(e) => setEditForm({ ...editForm, amountSwiped: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label>Site *</label>
+                    <select
+                      value={editForm.siteId}
+                      onChange={(e) => setEditForm({ ...editForm, siteId: e.target.value })}
+                    >
+                      {sites.map((s) => (
+                        <option key={s.id} value={s.id}>{s.siteCode}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label>Card Type *</label>
+                    <select
+                      value={editForm.cardType}
+                      onChange={(e) => setEditForm({ ...editForm, cardType: e.target.value })}
+                    >
+                      {cards.map((c) => (
+                        <option key={c.id} value={c.cardName}>{c.cardName}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label>Site Charge % *</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={editForm.siteChargePct}
+                      onChange={(e) => setEditForm({ ...editForm, siteChargePct: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label>My Side % *</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={editForm.mySidePct}
+                      onChange={(e) => setEditForm({ ...editForm, mySidePct: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label>Transfer Charge *</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={editForm.transferCharge}
+                      onChange={(e) => setEditForm({ ...editForm, transferCharge: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label>Status *</label>
+                    <select
+                      value={editForm.status}
+                      onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
+                    >
+                      <option value="PAID">Paid</option>
+                      <option value="PENDING">Pending</option>
+                      <option value="UPI_PAYMENT">UPI Payment</option>
+                      <option value="PROCESSING">Processing (Blocked/Stuck)</option>
+                    </select>
+                  </div>
 
-                {editForm.status === 'UPI_PAYMENT' && (
-                  <>
-                    <div>
-                      <label>UPI App</label>
-                      <select
-                        value={editForm.upiApp}
-                        onChange={(e) => setEditForm({ ...editForm, upiApp: e.target.value })}
-                      >
-                        <option value="PhonePe">PhonePe</option>
-                        <option value="GPay">GPay</option>
-                        <option value="Paytm">Paytm</option>
-                        <option value="UPI">Other UPI</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label>UTR / Reference No (Optional)</label>
-                      <input
-                        type="text"
-                        placeholder="Enter UTR"
-                        value={editForm.referenceNo}
-                        onChange={(e) => setEditForm({ ...editForm, referenceNo: e.target.value })}
-                      />
-                    </div>
-                  </>
-                )}
-              </div>
+                  {editForm.status === 'UPI_PAYMENT' && (
+                    <>
+                      <div>
+                        <label>UPI App</label>
+                        <select
+                          value={editForm.upiApp}
+                          onChange={(e) => setEditForm({ ...editForm, upiApp: e.target.value })}
+                        >
+                          <option value="PhonePe">PhonePe</option>
+                          <option value="GPay">GPay</option>
+                          <option value="Paytm">Paytm</option>
+                          <option value="UPI">Other UPI</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label>UTR / Reference No (Optional)</label>
+                        <input
+                          type="text"
+                          placeholder="Enter UTR"
+                          value={editForm.referenceNo}
+                          onChange={(e) => setEditForm({ ...editForm, referenceNo: e.target.value })}
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '1.35rem' }}>
                 <button type="button" className="btn-secondary" onClick={() => setEditModalOpen(false)}>
