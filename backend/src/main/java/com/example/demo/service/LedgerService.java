@@ -96,7 +96,7 @@ public class LedgerService {
     public DailySiteBalance updateOpeningBalance(LocalDate date, Long siteId, BigDecimal openingBalance) {
         User user = getCurrentUser();
         getOrInitDailyBalances(date);
-        
+
         DailySiteBalance bal = balanceRepo.findByUserIdAndLedgerDateAndSiteId(user.getId(), date, siteId)
             .orElseThrow(() -> new RuntimeException("Site balance record not found"));
         bal.setOpeningBalance(openingBalance);
@@ -104,9 +104,8 @@ public class LedgerService {
         recalculateSiteClosingBalance(date, siteId);
         return balanceRepo.findByUserIdAndLedgerDateAndSiteId(user.getId(), date, siteId).get();
     }
-    
 
-    // 3. Create Swipe Transaction (Supports PAID, PENDING, UPI_PAYMENT, PROCESSING)
+    // 3. Create Swipe or Money Send Transaction
     @Transactional
     public Transaction createTransaction(Map<String, Object> payload) {
         User user = getCurrentUser();
@@ -163,12 +162,10 @@ public class LedgerService {
             return saved;
         }
 
-        // Fixed line below (restored BigDecimal and removed duplicate rawType):
         BigDecimal amountSwiped = new BigDecimal(payload.get("amountSwiped").toString());
         BigDecimal siteChargePct = new BigDecimal(payload.get("siteChargePct").toString());
         BigDecimal mySidePct = new BigDecimal(payload.get("mySidePct").toString());
         BigDecimal transferCharge = new BigDecimal(payload.getOrDefault("transferCharge", "0").toString());
-        
 
         BigDecimal hundred = new BigDecimal("100");
         BigDecimal siteFeeOnly = amountSwiped.multiply(siteChargePct).divide(hundred, 2, RoundingMode.HALF_UP);
@@ -274,6 +271,61 @@ public class LedgerService {
         Long newSiteId = Long.valueOf(payload.get("siteId").toString());
         Site newSite = siteRepo.findByIdAndUserId(newSiteId, user.getId())
             .orElseThrow(() -> new RuntimeException("Site not found"));
+
+        // Preserve MONEY_SEND permanently across repeated edits
+        String reqScenario = payload.getOrDefault("scenarioType", "").toString();
+        boolean isMoneySend = "MONEY_SEND".equalsIgnoreCase(txn.getScenarioType())
+                || "TRANSFER".equalsIgnoreCase(txn.getCardType())
+                || "MONEY_SEND".equalsIgnoreCase(reqScenario);
+
+        if (isMoneySend) {
+            BigDecimal principal = new BigDecimal(payload.get("amountSwiped").toString());
+            BigDecimal interestPct = new BigDecimal(payload.getOrDefault("interestPct", "0").toString());
+            BigDecimal interestAmount = payload.get("interestAmount") != null && !payload.get("interestAmount").toString().isBlank()
+                ? new BigDecimal(payload.get("interestAmount").toString())
+                : principal.multiply(interestPct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+            BigDecimal transferCharge = new BigDecimal(payload.getOrDefault("transferCharge", "0").toString());
+            BigDecimal repaid = new BigDecimal(payload.getOrDefault("repaidAmount", "0").toString());
+            BigDecimal totalDue = principal.add(interestAmount);
+            BigDecimal pending = totalDue.subtract(repaid).max(BigDecimal.ZERO);
+
+            String newStatus = pending.compareTo(BigDecimal.ZERO) == 0 ? "SETTLED"
+                : repaid.compareTo(BigDecimal.ZERO) > 0 ? "PARTIAL" : "PENDING";
+
+            txn.setCustomerName(payload.get("customerName").toString());
+            txn.setAmountSwiped(principal);
+            txn.setSite(newSite);
+            txn.setCardType("TRANSFER");
+            txn.setScenarioType("MONEY_SEND");
+            txn.setSiteChargePct(BigDecimal.ZERO);
+            txn.setMySidePct(interestPct);
+            txn.setTransferCharge(transferCharge);
+            txn.setSiteGiven(transferCharge);
+            txn.setMySideAmount(interestAmount);
+            txn.setCustomerSent(principal);
+            txn.setBenefitProfit(interestAmount);
+            txn.setInterestPct(interestPct);
+            txn.setInterestAmount(interestAmount);
+            txn.setRepaidAmount(repaid);
+            txn.setClientPendingAmount(pending);
+            txn.setOurPendingAmount(BigDecimal.ZERO);
+            txn.setStatus(newStatus);
+            txn.setSettledFromPending("SETTLED".equals(newStatus));
+            if ("SETTLED".equals(newStatus) && txn.getSettledAt() == null) {
+                txn.setSettledAt(LocalDateTime.now());
+            }
+            if (payload.containsKey("notes")) {
+                txn.setNotes(payload.get("notes").toString());
+            }
+
+            Transaction saved = txnRepo.save(txn);
+            getOrInitDailyBalances(oldDate);
+            recalculateSiteClosingBalance(oldDate, oldSiteId);
+            if (!oldSiteId.equals(newSiteId)) {
+                recalculateSiteClosingBalance(oldDate, newSiteId);
+            }
+            return saved;
+        }
 
         BigDecimal amountSwiped = new BigDecimal(payload.get("amountSwiped").toString());
         BigDecimal siteChargePct = new BigDecimal(payload.get("siteChargePct").toString());
@@ -456,7 +508,8 @@ public class LedgerService {
         recalculateSiteClosingBalance(txn.getTxnDate(), txn.getSite().getId());
         return saved;
     }
- // 7b. Record Partial or Full Repayment for a MONEY_SEND Transaction
+
+    // 7b. Record Partial or Full Repayment for a MONEY_SEND Transaction
     @Transactional
     public Transaction recordMoneySendRepayment(Long txnId, BigDecimal paymentAmount, String notes) {
         User user = getCurrentUser();
@@ -491,6 +544,7 @@ public class LedgerService {
         recalculateSiteClosingBalance(txn.getTxnDate(), txn.getSite().getId());
         return saved;
     }
+
     // 8. Recalculate Site Closing Balance
     @Transactional
     public void recalculateSiteClosingBalance(LocalDate date, Long siteId) {

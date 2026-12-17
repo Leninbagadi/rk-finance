@@ -46,7 +46,8 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
   const [balances, setBalances] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [upiPayments, setUpiPayments] = useState([]);
-  // Independent Date-Range State (ONLY affects the top 6 Summary KPI Cards)
+
+  // Independent Date-Range State (Overall Summary KPI Cards)
   const [cardFromDate, setCardFromDate] = useState('');
   const [cardToDate, setCardToDate] = useState('');
   const [rangeTransactions, setRangeTransactions] = useState([]);
@@ -60,7 +61,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
     setRangeTransactions(res.data);
   };
 
-  // Overall / Date-Range Totals (Isolated to Top KPI Cards)
+  // Overall / Date-Range Totals
   const rPaidTxns = rangeTransactions.filter((t) => t.status === 'PAID');
   const rPendingTxns = rangeTransactions.filter((t) => t.status === 'PENDING' || t.status === 'PARTIAL');
   const rUpiTxns = rangeTransactions.filter((t) => t.status === 'UPI_PAYMENT');
@@ -72,12 +73,15 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
   const overallProcessing = rProcessingTxns.reduce((s, t) => s + Number(t.amountSwiped), 0);
   const overallTotalMoney = overallPaid + overallPending + overallUpi + overallProcessing;
   const overallProfit = rangeTransactions.reduce((s, t) => s + Number(t.benefitProfit), 0);
+
   useEffect(() => {
     loadRangeCards();
   }, [cardFromDate, cardToDate]);
+
   // Interactive Filters
   const [showEntryDrawer, setShowEntryDrawer] = useState(true);
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [tableScope, setTableScope] = useState('DAY'); // 'DAY' or 'RANGE'
   const [searchTerm, setSearchTerm] = useState('');
 
   // Manual Entry Fields
@@ -104,7 +108,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
 
   // Edit Modal State
   const [editModalOpen, setEditModalOpen] = useState(false);
-const [editForm, setEditForm] = useState({
+  const [editForm, setEditForm] = useState({
     id: null,
     scenarioType: 'PAID',
     customerName: '',
@@ -138,7 +142,7 @@ const [editForm, setEditForm] = useState({
     ]);
     setSites(sitesRes.data);
     setCards(cardsRes.data);
-   setBalances(balRes.data);
+    setBalances(balRes.data);
     setTransactions(txnRes.data);
     setUpiPayments(upiRes.data);
     loadRangeCards();
@@ -157,7 +161,7 @@ const [editForm, setEditForm] = useState({
   const mPct = parseFloat(mySidePct) || 0;
   const trf = parseFloat(transferCharge) || 0;
 
-const siteFeeOnly = (amt * sPct) / 100;
+  const siteFeeOnly = (amt * sPct) / 100;
   const siteGiven = siteFeeOnly + trf;
   const mySideAmt = (amt * mPct) / 100;
   const customerSent = scenarioType === 'UPI_PAYMENT' ? amt : amt - mySideAmt - trf;
@@ -166,7 +170,7 @@ const siteFeeOnly = (amt * sPct) / 100;
       ? mySideAmt - siteFeeOnly + trf
       : mySideAmt - siteFeeOnly;
 
-const isMoneySend = entryMode === 'MONEY_SEND';
+  const isMoneySend = entryMode === 'MONEY_SEND';
   const intPct = parseFloat(interestPct) || 0;
   const computedInterestAmt =
     interestAmount !== '' && !Number.isNaN(parseFloat(interestAmount))
@@ -176,55 +180,55 @@ const isMoneySend = entryMode === 'MONEY_SEND';
   const transferTotalDue = amt + computedInterestAmt;
   const transferPending = Math.max(0, transferTotalDue - initRepaid);
 
-const handleAddTransaction = async (e) => {
-  e.preventDefault();
-  try {
-    if (isMoneySend) {
-      await api.post('/ledger/transactions', {
-        txnDate: selectedDate,
-        customerName,
-        amountSwiped: amt,
-        siteId,
-        cardType: 'TRANSFER',
-        siteChargePct: 0,
-        mySidePct: intPct,
-        transferCharge: trf,
-        interestPct: intPct,
-        interestAmount: computedInterestAmt,
-        repaidAmount: initRepaid,
-        notes,
-        scenarioType: 'MONEY_SEND',
-      });
-    } else {
-      await api.post('/ledger/transactions', {
-        txnDate: selectedDate,
-        customerName,
-        amountSwiped: amt,
-        siteId,
-        cardType,
-        siteChargePct: sPct,
-        mySidePct: mPct,
-        transferCharge: trf,
-        scenarioType,
-      });
+  const handleAddTransaction = async (e) => {
+    e.preventDefault();
+    try {
+      if (isMoneySend) {
+        await api.post('/ledger/transactions', {
+          txnDate: selectedDate,
+          customerName,
+          amountSwiped: amt,
+          siteId,
+          cardType: 'TRANSFER',
+          siteChargePct: 0,
+          mySidePct: intPct,
+          transferCharge: trf,
+          interestPct: intPct,
+          interestAmount: computedInterestAmt,
+          repaidAmount: initRepaid,
+          notes,
+          scenarioType: 'MONEY_SEND',
+        });
+      } else {
+        await api.post('/ledger/transactions', {
+          txnDate: selectedDate,
+          customerName,
+          amountSwiped: amt,
+          siteId,
+          cardType,
+          siteChargePct: sPct,
+          mySidePct: mPct,
+          transferCharge: trf,
+          scenarioType,
+        });
+      }
+      setCustomerName('');
+      setAmountSwiped('');
+      setSiteChargePct('');
+      setMySidePct('');
+      setTransferCharge('');
+      setInterestPct('');
+      setInterestAmount('');
+      setRepaidAmount('');
+      setNotes('');
+      showToast(isMoneySend ? 'Money Sent entry added.' : 'Entry added to register.', 'success');
+      loadDayData();
+    } catch (err) {
+      console.error('Save transaction failed:', err);
+      const msg = err.response?.data?.message || err.message || 'Failed to save entry.';
+      showToast(msg, 'error');
     }
-    setCustomerName('');
-    setAmountSwiped('');
-    setSiteChargePct('');
-    setMySidePct('');
-    setTransferCharge('');
-    setInterestPct('');
-    setInterestAmount('');
-    setRepaidAmount('');
-    setNotes('');
-    showToast(isMoneySend ? 'Money Sent entry added.' : 'Entry added to register.', 'success');
-    loadDayData();
-  } catch (err) {
-    console.error('Save transaction failed:', err);
-    const msg = err.response?.data?.message || err.message || 'Failed to save entry.';
-    showToast(msg, 'error');
-  }
-};
+  };
 
   const requestActionAuth = (mode, txn) => {
     setActionPassword('');
@@ -242,9 +246,10 @@ const handleAddTransaction = async (e) => {
       setAuthModal({ open: false, mode: null, txn: null });
 
       if (mode === 'EDIT') {
+        const isTransfer = txn.scenarioType === 'MONEY_SEND' || txn.cardType === 'TRANSFER';
         setEditForm({
           id: txn.id,
-          scenarioType: txn.scenarioType || txn.status,
+          scenarioType: isTransfer ? 'MONEY_SEND' : (txn.scenarioType || txn.status),
           customerName: txn.customerName,
           amountSwiped: txn.amountSwiped,
           siteId: txn.site?.id || '',
@@ -261,8 +266,7 @@ const handleAddTransaction = async (e) => {
           referenceNo: '',
         });
         setEditModalOpen(true);
-      }
-      else if (mode === 'DELETE') {
+      } else if (mode === 'DELETE') {
         await api.delete(`/ledger/transactions/${txn.id}`, {
           headers: { 'X-Action-Password': actionPassword },
         });
@@ -277,50 +281,55 @@ const handleAddTransaction = async (e) => {
     }
   };
 
- const handleSaveEdit = async (e) => {
+  const handleSaveEdit = async (e) => {
     e.preventDefault();
-    const isEditingTransfer = editForm.scenarioType === 'MONEY_SEND';
-    const payload = isEditingTransfer
-      ? {
-          scenarioType: 'MONEY_SEND',
-          customerName: editForm.customerName,
-          amountSwiped: parseFloat(editForm.amountSwiped) || 0,
-          siteId: editForm.siteId,
-          cardType: 'TRANSFER',
-          siteChargePct: 0,
-          mySidePct: parseFloat(editForm.interestPct) || 0,
-          transferCharge: parseFloat(editForm.transferCharge) || 0,
-          interestPct: parseFloat(editForm.interestPct) || 0,
-          interestAmount:
-            editForm.interestAmount !== '' && editForm.interestAmount != null
-              ? parseFloat(editForm.interestAmount)
-              : null,
-          repaidAmount: parseFloat(editForm.repaidAmount) || 0,
-          notes: editForm.notes || '',
-          status: editForm.status,
-        }
-      : {
-          scenarioType: editForm.status,
-          customerName: editForm.customerName,
-          amountSwiped: parseFloat(editForm.amountSwiped) || 0,
-          siteId: editForm.siteId,
-          cardType: editForm.cardType,
-          siteChargePct: parseFloat(editForm.siteChargePct) || 0,
-          mySidePct: parseFloat(editForm.mySidePct) || 0,
-          transferCharge: parseFloat(editForm.transferCharge) || 0,
-          status: editForm.status,
-          paymentDate: selectedDate,
-          upiApp: editForm.upiApp,
-          referenceNo: editForm.referenceNo,
-        };
+    try {
+      const isEditingTransfer = editForm.scenarioType === 'MONEY_SEND';
+      const payload = isEditingTransfer
+        ? {
+            scenarioType: 'MONEY_SEND',
+            customerName: editForm.customerName,
+            amountSwiped: parseFloat(editForm.amountSwiped) || 0,
+            siteId: editForm.siteId,
+            cardType: 'TRANSFER',
+            siteChargePct: 0,
+            mySidePct: parseFloat(editForm.interestPct) || 0,
+            transferCharge: parseFloat(editForm.transferCharge) || 0,
+            interestPct: parseFloat(editForm.interestPct) || 0,
+            interestAmount:
+              editForm.interestAmount !== '' && editForm.interestAmount != null
+                ? parseFloat(editForm.interestAmount)
+                : null,
+            repaidAmount: parseFloat(editForm.repaidAmount) || 0,
+            notes: editForm.notes || '',
+            status: editForm.status,
+          }
+        : {
+            scenarioType: editForm.status,
+            customerName: editForm.customerName,
+            amountSwiped: parseFloat(editForm.amountSwiped) || 0,
+            siteId: editForm.siteId,
+            cardType: editForm.cardType,
+            siteChargePct: parseFloat(editForm.siteChargePct) || 0,
+            mySidePct: parseFloat(editForm.mySidePct) || 0,
+            transferCharge: parseFloat(editForm.transferCharge) || 0,
+            status: editForm.status,
+            paymentDate: selectedDate,
+            upiApp: editForm.upiApp,
+            referenceNo: editForm.referenceNo,
+          };
 
-    await api.put(`/ledger/transactions/${editForm.id}`, payload, {
-      headers: { 'X-Action-Password': verifiedPassword },
-    });
-    setEditModalOpen(false);
-    setVerifiedPassword('');
-    showToast('Entry updated.', 'success');
-    loadDayData();
+      await api.put(`/ledger/transactions/${editForm.id}`, payload, {
+        headers: { 'X-Action-Password': verifiedPassword },
+      });
+      setEditModalOpen(false);
+      setVerifiedPassword('');
+      showToast('Entry updated.', 'success');
+      loadDayData();
+    } catch (err) {
+      const msg = err.response?.data?.message || err.message || 'Failed to update entry.';
+      showToast(msg, 'error');
+    }
   };
 
   const handleUpdateOpening = async (targetSiteId, newOpening) => {
@@ -339,19 +348,29 @@ const handleAddTransaction = async (e) => {
     loadDayData();
   };
 
-  // Filtered table rows
-  const filteredTransactions = transactions.filter((t) => {
+  // Filtered table rows (supports both Daily and Overall Range views)
+  const sourceTransactions = tableScope === 'RANGE' ? rangeTransactions : transactions;
+
+  const filteredTransactions = sourceTransactions.filter((t) => {
     const normalizedStatus = t.status === 'BLOCKED' ? 'PROCESSING' : t.status;
-    const matchesStatus = statusFilter === 'ALL' || normalizedStatus === statusFilter;
+    const isTransfer = t.scenarioType === 'MONEY_SEND' || t.cardType === 'TRANSFER';
+
+    const matchesStatus =
+      statusFilter === 'ALL' ||
+      (statusFilter === 'MONEY_SEND' && isTransfer) ||
+      (statusFilter === 'PENDING' && (normalizedStatus === 'PENDING' || normalizedStatus === 'PARTIAL')) ||
+      (statusFilter !== 'MONEY_SEND' && statusFilter !== 'PENDING' && normalizedStatus === statusFilter);
+
     const matchesSearch =
       !searchTerm.trim() ||
       t.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (t.site?.siteCode || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (t.cardType || '').toLowerCase().includes(searchTerm.toLowerCase());
+
     return matchesStatus && matchesSearch;
   });
 
-  // Total Money Categorized by Status (Includes Paid, Pending, UPI Payment, Processing)
+  // Daily Money Categorized by Status
   const paidTxns = transactions.filter((t) => t.status === 'PAID');
   const pendingTxns = transactions.filter((t) => t.status === 'PENDING' || t.status === 'PARTIAL');
   const upiTxns = transactions.filter((t) => t.status === 'UPI_PAYMENT');
@@ -418,7 +437,14 @@ const handleAddTransaction = async (e) => {
         <div className="date-picker-box">
           <Calendar size={17} style={{ color: 'var(--accent)' }} />
           <label>Register Date:</label>
-          <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} />
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={(e) => {
+              setSelectedDate(e.target.value);
+              setTableScope('DAY');
+            }}
+          />
         </div>
         <div className="toolbar-actions">
           <button
@@ -448,7 +474,8 @@ const handleAddTransaction = async (e) => {
           </button>
         </div>
       </div>
-      {/* 1. Overall / Date-Range Summary Cards (Isolated from Daily Register Date) */}
+
+      {/* 1. Overall / Date-Range Summary Cards (Click any card to filter table across range) */}
       <div className="overall-cards-wrapper">
         <div className="overall-cards-topbar">
           <div>
@@ -456,7 +483,7 @@ const handleAddTransaction = async (e) => {
               {cardFromDate || cardToDate ? 'Selected Range Summary' : 'Overall Total Summary (All Time)'}
             </strong>
             <span style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-              Applies only to these summary cards • Daily register below stays on {selectedDate}
+              Click any card to view matching records across this range
             </span>
           </div>
 
@@ -490,59 +517,83 @@ const handleAddTransaction = async (e) => {
 
         <div className="money-breakdown-grid-6">
           <div
-            className={`money-stat-card ${statusFilter === 'ALL' ? 'selected' : ''}`}
-            onClick={() => setStatusFilter('ALL')}
+            className={`money-stat-card ${tableScope === 'RANGE' && statusFilter === 'ALL' ? 'selected' : ''}`}
+            onClick={() => {
+              setTableScope('RANGE');
+              setStatusFilter('ALL');
+            }}
           >
             <span className="kpi-label">Total Money ({rangeTransactions.length})</span>
             <div className="kpi-value">{formatMoney(overallTotalMoney)}</div>
           </div>
 
           <div
-            className={`money-stat-card card-paid ${statusFilter === 'PAID' ? 'selected' : ''}`}
-            onClick={() => setStatusFilter('PAID')}
+            className={`money-stat-card card-paid ${tableScope === 'RANGE' && statusFilter === 'PAID' ? 'selected' : ''}`}
+            onClick={() => {
+              setTableScope('RANGE');
+              setStatusFilter('PAID');
+            }}
           >
             <span className="kpi-label">Paid ({rPaidTxns.length})</span>
             <div className="kpi-value text-green">{formatMoney(overallPaid)}</div>
           </div>
 
           <div
-            className={`money-stat-card card-pending ${statusFilter === 'PENDING' ? 'selected' : ''}`}
-            onClick={() => setStatusFilter('PENDING')}
+            className={`money-stat-card card-pending ${tableScope === 'RANGE' && statusFilter === 'PENDING' ? 'selected' : ''}`}
+            onClick={() => {
+              setTableScope('RANGE');
+              setStatusFilter('PENDING');
+            }}
           >
             <span className="kpi-label">Pending ({rPendingTxns.length})</span>
             <div className="kpi-value text-red">{formatMoney(overallPending)}</div>
           </div>
 
           <div
-            className={`money-stat-card card-upi ${statusFilter === 'UPI_PAYMENT' ? 'selected' : ''}`}
-            onClick={() => setStatusFilter('UPI_PAYMENT')}
+            className={`money-stat-card card-upi ${tableScope === 'RANGE' && statusFilter === 'UPI_PAYMENT' ? 'selected' : ''}`}
+            onClick={() => {
+              setTableScope('RANGE');
+              setStatusFilter('UPI_PAYMENT');
+            }}
           >
             <span className="kpi-label">UPI Payment ({rUpiTxns.length})</span>
             <div className="kpi-value" style={{ color: 'var(--accent)' }}>{formatMoney(overallUpi)}</div>
           </div>
 
           <div
-            className={`money-stat-card card-processing ${statusFilter === 'PROCESSING' ? 'selected' : ''}`}
-            onClick={() => setStatusFilter('PROCESSING')}
+            className={`money-stat-card card-processing ${tableScope === 'RANGE' && statusFilter === 'PROCESSING' ? 'selected' : ''}`}
+            onClick={() => {
+              setTableScope('RANGE');
+              setStatusFilter('PROCESSING');
+            }}
           >
             <span className="kpi-label">Processing ({rProcessingTxns.length})</span>
             <div className="kpi-value text-amber">{formatMoney(overallProcessing)}</div>
           </div>
 
-          <div className="money-stat-card card-profit">
+          <div
+            className="money-stat-card card-profit"
+            onClick={() => {
+              setTableScope('RANGE');
+              setStatusFilter('ALL');
+            }}
+          >
             <span className="kpi-label">Total Profit / Benefit</span>
             <div className="kpi-value text-green">{formatMoney(overallProfit)}</div>
           </div>
         </div>
       </div>
 
-      {/* 1. Total Money Breakdown by Status (Click any card to filter ledger) */}
+      {/* 1b. Daily Summary Breakdown by Status (Click any card to filter selectedDate) */}
       <div className="money-breakdown-grid">
         <div
-          className={`money-stat-card ${statusFilter === 'ALL' ? 'selected' : ''}`}
-          onClick={() => setStatusFilter('ALL')}
+          className={`money-stat-card ${tableScope === 'DAY' && statusFilter === 'ALL' ? 'selected' : ''}`}
+          onClick={() => {
+            setTableScope('DAY');
+            setStatusFilter('ALL');
+          }}
         >
-          <span className="kpi-label">Total Money (All Statuses)</span>
+          <span className="kpi-label">Daily Total ({selectedDate})</span>
           <div className="kpi-value">{formatMoney(totalAllMoney)}</div>
           <small style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
             {transactions.length} total entries
@@ -550,8 +601,11 @@ const handleAddTransaction = async (e) => {
         </div>
 
         <div
-          className={`money-stat-card ${statusFilter === 'PAID' ? 'selected' : ''}`}
-          onClick={() => setStatusFilter('PAID')}
+          className={`money-stat-card ${tableScope === 'DAY' && statusFilter === 'PAID' ? 'selected' : ''}`}
+          onClick={() => {
+            setTableScope('DAY');
+            setStatusFilter('PAID');
+          }}
         >
           <span className="kpi-label">Paid ({paidTxns.length})</span>
           <div className="kpi-value text-green">{formatMoney(paidMoney)}</div>
@@ -559,8 +613,11 @@ const handleAddTransaction = async (e) => {
         </div>
 
         <div
-          className={`money-stat-card ${statusFilter === 'PENDING' ? 'selected' : ''}`}
-          onClick={() => setStatusFilter('PENDING')}
+          className={`money-stat-card ${tableScope === 'DAY' && statusFilter === 'PENDING' ? 'selected' : ''}`}
+          onClick={() => {
+            setTableScope('DAY');
+            setStatusFilter('PENDING');
+          }}
         >
           <span className="kpi-label">Pending ({pendingTxns.length})</span>
           <div className="kpi-value text-red">{formatMoney(pendingMoney)}</div>
@@ -568,8 +625,11 @@ const handleAddTransaction = async (e) => {
         </div>
 
         <div
-          className={`money-stat-card ${statusFilter === 'UPI_PAYMENT' ? 'selected' : ''}`}
-          onClick={() => setStatusFilter('UPI_PAYMENT')}
+          className={`money-stat-card ${tableScope === 'DAY' && statusFilter === 'UPI_PAYMENT' ? 'selected' : ''}`}
+          onClick={() => {
+            setTableScope('DAY');
+            setStatusFilter('UPI_PAYMENT');
+          }}
         >
           <span className="kpi-label">UPI Payment ({upiTxns.length})</span>
           <div className="kpi-value" style={{ color: 'var(--accent)' }}>{formatMoney(upiMoney)}</div>
@@ -577,8 +637,11 @@ const handleAddTransaction = async (e) => {
         </div>
 
         <div
-          className={`money-stat-card ${statusFilter === 'PROCESSING' ? 'selected' : ''}`}
-          onClick={() => setStatusFilter('PROCESSING')}
+          className={`money-stat-card ${tableScope === 'DAY' && statusFilter === 'PROCESSING' ? 'selected' : ''}`}
+          onClick={() => {
+            setTableScope('DAY');
+            setStatusFilter('PROCESSING');
+          }}
         >
           <span className="kpi-label">Processing ({processingTxns.length})</span>
           <div className="kpi-value text-amber">{formatMoney(processingMoney)}</div>
@@ -711,7 +774,7 @@ const handleAddTransaction = async (e) => {
         </div>
       </div>
 
-     {/* 4. New Swipe / Money Sent Entry Form */}
+      {/* 4. New Swipe / Money Sent Entry Form */}
       {showEntryDrawer && (
         <form className="card entry-form" onSubmit={handleAddTransaction}>
           <div className="section-header-row">
@@ -955,18 +1018,29 @@ const handleAddTransaction = async (e) => {
           )}
         </form>
       )}
-       
 
       {/* 5. Main Ledger Table */}
       <div className="card table-wrap">
         <div className="filter-bar">
           <div className="filter-pills">
+            {tableScope === 'RANGE' && (
+              <button
+                type="button"
+                className="filter-pill active"
+                onClick={() => {
+                  setTableScope('DAY');
+                  setStatusFilter('ALL');
+                }}
+              >
+                Showing Overall Range • Back to {selectedDate}
+              </button>
+            )}
             {[
-              { key: 'ALL', label: `All (${formatMoney(totalAllMoney)})` },
-              { key: 'PAID', label: `Paid (${formatMoney(paidMoney)})` },
-              { key: 'PENDING', label: `Pending (${formatMoney(pendingMoney)})` },
-              { key: 'UPI_PAYMENT', label: `UPI Payment (${formatMoney(upiMoney)})` },
-              { key: 'PROCESSING', label: `Processing (${formatMoney(processingMoney)})` },
+              { key: 'ALL', label: `All (${formatMoney(tableScope === 'RANGE' ? overallTotalMoney : totalAllMoney)})` },
+              { key: 'PAID', label: `Paid (${formatMoney(tableScope === 'RANGE' ? overallPaid : paidMoney)})` },
+              { key: 'PENDING', label: `Pending (${formatMoney(tableScope === 'RANGE' ? overallPending : pendingMoney)})` },
+              { key: 'UPI_PAYMENT', label: `UPI Payment (${formatMoney(tableScope === 'RANGE' ? overallUpi : upiMoney)})` },
+              { key: 'PROCESSING', label: `Processing (${formatMoney(tableScope === 'RANGE' ? overallProcessing : processingMoney)})` },
             ].map((tab) => (
               <button
                 key={tab.key}
@@ -1056,7 +1130,9 @@ const handleAddTransaction = async (e) => {
             ))}
             {filteredTransactions.length === 0 && (
               <tr>
-                <td colSpan="14" className="empty-row">No matching transactions for {selectedDate}</td>
+                <td colSpan="14" className="empty-row">
+                  No matching transactions {tableScope === 'RANGE' ? 'in selected range' : `for ${selectedDate}`}
+                </td>
               </tr>
             )}
           </tbody>
@@ -1185,7 +1261,6 @@ const handleAddTransaction = async (e) => {
       )}
 
       {/* Modal 2: Edit Transaction */}
-     {/* Modal 2: Edit Transaction */}
       {editModalOpen && (
         <div className="modal-backdrop">
           <div className="modal-card" style={{ maxWidth: '620px' }}>
