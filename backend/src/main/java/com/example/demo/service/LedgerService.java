@@ -131,12 +131,20 @@ public class LedgerService {
             String status = pending.compareTo(BigDecimal.ZERO) == 0 ? "SETTLED"
                 : initialRepaid.compareTo(BigDecimal.ZERO) > 0 ? "PARTIAL" : "PENDING";
 
+            Long targetSiteId = payload.get("targetSiteId") != null && !payload.get("targetSiteId").toString().isBlank()
+                ? Long.valueOf(payload.get("targetSiteId").toString())
+                : null;
+            Site targetSite = targetSiteId != null
+                ? siteRepo.findByIdAndUserId(targetSiteId, user.getId()).orElse(null)
+                : null;
+
             Transaction txn = new Transaction();
             txn.setUser(user);
             txn.setTxnDate(date);
             txn.setCustomerName(payload.get("customerName").toString());
             txn.setAmountSwiped(principal);
             txn.setSite(site);
+            txn.setTargetSite(targetSite);
             txn.setCardType("TRANSFER");
             txn.setSiteChargePct(BigDecimal.ZERO);
             txn.setMySidePct(interestPct);
@@ -159,6 +167,9 @@ public class LedgerService {
 
             Transaction saved = txnRepo.save(txn);
             recalculateSiteClosingBalance(date, siteId);
+            if (targetSite != null && !targetSite.getId().equals(siteId)) {
+                recalculateSiteClosingBalance(date, targetSite.getId());
+            }
             return saved;
         }
 
@@ -305,6 +316,7 @@ public class LedgerService {
             .orElseThrow(() -> new RuntimeException("Transaction not found"));
 
         Long oldSiteId = txn.getSite().getId();
+        Long oldTargetSiteId = txn.getTargetSite() != null ? txn.getTargetSite().getId() : null;
         LocalDate oldDate = txn.getTxnDate();
         String previousStatus = txn.getStatus();
 
@@ -332,9 +344,16 @@ public class LedgerService {
             String newStatus = pending.compareTo(BigDecimal.ZERO) == 0 ? "SETTLED"
                 : repaid.compareTo(BigDecimal.ZERO) > 0 ? "PARTIAL" : "PENDING";
 
+            Long targetSiteId = payload.get("targetSiteId") != null && !payload.get("targetSiteId").toString().isBlank()
+                ? Long.valueOf(payload.get("targetSiteId").toString())
+                : newSiteId;
+            Site targetSite = siteRepo.findByIdAndUserId(targetSiteId, user.getId())
+                .orElse(newSite);
+
             txn.setCustomerName(payload.get("customerName").toString());
             txn.setAmountSwiped(principal);
             txn.setSite(newSite);
+            txn.setTargetSite(targetSite);
             txn.setCardType("TRANSFER");
             txn.setScenarioType("MONEY_SEND");
             txn.setSiteChargePct(BigDecimal.ZERO);
@@ -360,9 +379,14 @@ public class LedgerService {
 
             Transaction saved = txnRepo.save(txn);
             getOrInitDailyBalances(oldDate);
-            recalculateSiteClosingBalance(oldDate, oldSiteId);
-            if (!oldSiteId.equals(newSiteId)) {
-                recalculateSiteClosingBalance(oldDate, newSiteId);
+
+            Set<Long> affectedSites = new HashSet<>();
+            affectedSites.add(oldSiteId);
+            affectedSites.add(newSiteId);
+            if (oldTargetSiteId != null) affectedSites.add(oldTargetSiteId);
+            affectedSites.add(targetSiteId);
+            for (Long sId : affectedSites) {
+                recalculateSiteClosingBalance(oldDate, sId);
             }
             return saved;
         }
@@ -586,6 +610,9 @@ public class LedgerService {
 
         Transaction saved = txnRepo.save(txn);
         recalculateSiteClosingBalance(txn.getTxnDate(), txn.getSite().getId());
+        if (txn.getTargetSite() != null && !txn.getTargetSite().getId().equals(txn.getSite().getId())) {
+            recalculateSiteClosingBalance(txn.getTxnDate(), txn.getTargetSite().getId());
+        }
         return saved;
     }
 
@@ -607,21 +634,27 @@ public class LedgerService {
         for (Transaction t : dayTxns) {
             if ("SITE_TRANSFER".equals(t.getScenarioType())) {
                 if (t.getSite().getId().equals(siteId)) {
-                    // Sending site: remove amount + transfer charge
                     netChange = netChange.subtract(t.getAmountSwiped()).subtract(t.getTransferCharge());
                 }
                 if (t.getTargetSite() != null && t.getTargetSite().getId().equals(siteId)) {
-                    // Receiving site: add amount
                     netChange = netChange.add(t.getAmountSwiped());
                 }
                 continue;
             }
             if ("MONEY_SEND".equals(t.getScenarioType())) {
-                // Outflow: principal sent + transfer charge; Inflow: any repaid amount received back
-                BigDecimal netTransfer = t.getRepaidAmount()
-                    .subtract(t.getAmountSwiped())
-                    .subtract(t.getTransferCharge());
-                netChange = netChange.add(netTransfer);
+                Long sentSiteId = t.getSite().getId();
+                Long receivedSiteId = t.getTargetSite() != null ? t.getTargetSite().getId() : sentSiteId;
+
+                if (sentSiteId.equals(siteId)) {
+                    // Outflow from sending site (e.g., FI): principal + transfer charge
+                    netChange = netChange
+                        .subtract(t.getAmountSwiped())
+                        .subtract(t.getTransferCharge());
+                }
+                if (receivedSiteId.equals(siteId)) {
+                    // Inflow to receiving site (e.g., PI): repaid amount
+                    netChange = netChange.add(t.getRepaidAmount());
+                }
                 continue;
             }
             boolean isHeld = ("PROCESSING".equals(t.getStatus()) || "SITE_BLOCKED".equals(t.getScenarioType()))
