@@ -124,6 +124,16 @@ public class LedgerService {
                 ? new BigDecimal(payload.get("interestAmount").toString())
                 : principal.multiply(interestPct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
             BigDecimal transferCharge = new BigDecimal(payload.getOrDefault("transferCharge", "0").toString());
+            DailySiteBalance siteBal = balanceRepo.findByUserIdAndLedgerDateAndSiteId(user.getId(), date, siteId)
+                    .orElseThrow(() -> new RuntimeException("Site balance not found"));
+                BigDecimal totalRequired = principal.add(transferCharge);
+                if (siteBal.getClosingBalance().compareTo(totalRequired) < 0) {
+                    throw new IllegalArgumentException(
+                        "Insufficient balance in " + site.getSiteCode() +
+                        ". Available: ₹" + siteBal.getClosingBalance() +
+                        ", Required: ₹" + totalRequired
+                    );
+                }
             BigDecimal totalDue = principal.add(interestAmount);
             BigDecimal initialRepaid = new BigDecimal(payload.getOrDefault("repaidAmount", "0").toString());
             BigDecimal pending = totalDue.subtract(initialRepaid).max(BigDecimal.ZERO);

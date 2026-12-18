@@ -215,6 +215,20 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
     e.preventDefault();
     try {
       if (isMoneySend) {
+        const selectedSiteBalance = balances.find(
+          (b) => String(b.site?.id) === String(siteId)
+        );
+        const availableBal = Number(selectedSiteBalance?.closingBalance || 0);
+        const totalRequired = amt + trf;
+
+        if (totalRequired > availableBal) {
+          showToast(
+            `Insufficient balance in ${selectedSiteBalance?.site?.siteCode || 'selected site'}. Available: ${formatSiteMoney(availableBal)}, Required: ${formatSiteMoney(totalRequired)}`,
+            'error'
+          );
+          return;
+        }
+
         await api.post('/ledger/transactions', {
           txnDate: selectedDate,
           customerName,
@@ -231,7 +245,8 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
           notes,
           scenarioType: 'MONEY_SEND',
         });
-      } else {
+      }
+       else {
         await api.post('/ledger/transactions', {
           txnDate: selectedDate,
           customerName,
