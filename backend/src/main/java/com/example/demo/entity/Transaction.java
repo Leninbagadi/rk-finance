@@ -17,6 +17,13 @@ public class Transaction {
     @JoinColumn(name = "user_id", nullable = false)
     @JsonIgnore
     private User user;
+    
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "target_site_id")
+    private Site targetSite;
+
+    public Site getTargetSite() { return targetSite; }
+    public void setTargetSite(Site targetSite) { this.targetSite = targetSite; }
 
     @Column(name = "txn_date", nullable = false)
     private LocalDate txnDate;

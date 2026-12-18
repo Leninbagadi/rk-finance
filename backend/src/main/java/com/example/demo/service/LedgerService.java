@@ -105,7 +105,7 @@ public class LedgerService {
         return balanceRepo.findByUserIdAndLedgerDateAndSiteId(user.getId(), date, siteId).get();
     }
 
-    // 3. Create Swipe or Money Send Transaction
+    // 3. Create Swipe, Money Send, or Site-to-Site Transfer Transaction
     @Transactional
     public Transaction createTransaction(Map<String, Object> payload) {
         User user = getCurrentUser();
@@ -159,6 +159,46 @@ public class LedgerService {
 
             Transaction saved = txnRepo.save(txn);
             recalculateSiteClosingBalance(date, siteId);
+            return saved;
+        }
+
+        if ("SITE_TRANSFER".equals(rawType)) {
+            Long targetSiteId = Long.valueOf(payload.get("targetSiteId").toString());
+            if (siteId.equals(targetSiteId)) {
+                throw new IllegalArgumentException("Sending site and receiving site cannot be the same.");
+            }
+            Site targetSite = siteRepo.findByIdAndUserId(targetSiteId, user.getId())
+                .orElseThrow(() -> new RuntimeException("Receiving site not found"));
+
+            BigDecimal amount = new BigDecimal(payload.get("amountSwiped").toString());
+            BigDecimal transferCharge = new BigDecimal(payload.getOrDefault("transferCharge", "0").toString());
+
+            Transaction txn = new Transaction();
+            txn.setUser(user);
+            txn.setTxnDate(date);
+            txn.setCustomerName(payload.getOrDefault("customerName", site.getSiteCode() + " → " + targetSite.getSiteCode()).toString());
+            txn.setAmountSwiped(amount);
+            txn.setSite(site);              // Sending site (deducted)
+            txn.setTargetSite(targetSite);  // Receiving site (added)
+            txn.setCardType("SITE_TRF");
+            txn.setSiteChargePct(BigDecimal.ZERO);
+            txn.setMySidePct(BigDecimal.ZERO);
+            txn.setTransferCharge(transferCharge);
+            txn.setSiteGiven(transferCharge);
+            txn.setMySideAmount(BigDecimal.ZERO);
+            txn.setCustomerSent(amount);
+            txn.setBenefitProfit(BigDecimal.ZERO);
+            txn.setScenarioType("SITE_TRANSFER");
+            txn.setClientPendingAmount(BigDecimal.ZERO);
+            txn.setOurPendingAmount(BigDecimal.ZERO);
+            txn.setSitePendingAmount(BigDecimal.ZERO);
+            txn.setStatus("SETTLED");
+            txn.setSettledFromPending(false);
+            txn.setNotes(payload.getOrDefault("notes", "").toString());
+
+            Transaction saved = txnRepo.save(txn);
+            recalculateSiteClosingBalance(date, siteId);
+            recalculateSiteClosingBalance(date, targetSiteId);
             return saved;
         }
 
@@ -437,6 +477,7 @@ public class LedgerService {
 
         LocalDate date = txn.getTxnDate();
         Long siteId = txn.getSite().getId();
+        Long targetSiteId = txn.getTargetSite() != null ? txn.getTargetSite().getId() : null;
 
         List<UpiPayment> linkedUpis = upiRepo.findByTransactionId(txnId);
         if (!linkedUpis.isEmpty()) {
@@ -445,6 +486,9 @@ public class LedgerService {
 
         txnRepo.delete(txn);
         recalculateSiteClosingBalance(date, siteId);
+        if (targetSiteId != null && !targetSiteId.equals(siteId)) {
+            recalculateSiteClosingBalance(date, targetSiteId);
+        }
     }
 
     // 6. Record UPI Payment Received (Scoped to current user)
@@ -553,13 +597,25 @@ public class LedgerService {
             .orElseThrow(() -> new RuntimeException("Balance not found"));
 
         List<Transaction> dayTxns = txnRepo.findByUserIdAndTxnDateOrderByIdAsc(userId, date).stream()
-            .filter(t -> t.getSite().getId().equals(siteId))
+            .filter(t -> t.getSite().getId().equals(siteId)
+                || (t.getTargetSite() != null && t.getTargetSite().getId().equals(siteId)))
             .toList();
 
         BigDecimal netChange = BigDecimal.ZERO;
         BigDecimal totalBlocked = BigDecimal.ZERO;
 
         for (Transaction t : dayTxns) {
+            if ("SITE_TRANSFER".equals(t.getScenarioType())) {
+                if (t.getSite().getId().equals(siteId)) {
+                    // Sending site: remove amount + transfer charge
+                    netChange = netChange.subtract(t.getAmountSwiped()).subtract(t.getTransferCharge());
+                }
+                if (t.getTargetSite() != null && t.getTargetSite().getId().equals(siteId)) {
+                    // Receiving site: add amount
+                    netChange = netChange.add(t.getAmountSwiped());
+                }
+                continue;
+            }
             if ("MONEY_SEND".equals(t.getScenarioType())) {
                 // Outflow: principal sent + transfer charge; Inflow: any repaid amount received back
                 BigDecimal netTransfer = t.getRepaidAmount()
