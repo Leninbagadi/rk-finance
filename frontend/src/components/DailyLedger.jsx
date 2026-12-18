@@ -28,6 +28,7 @@ const STATUS_LABELS = {
   PARTIAL: 'Partial',
   SETTLED: 'Settled',
   MONEY_SEND: 'Money Sent',
+  SITE_TRANSFER: 'Site Transfer',
 };
 
 // Rounded whole-rupee formatter (NO decimals for non-site amounts)
@@ -41,9 +42,12 @@ const formatSiteMoney = (val) =>
     maximumFractionDigits: 2,
   })}`;
 
-// Helper to check if a transaction is a Money Sent transfer
+// Helpers to identify transfer types
 const isTransferTxn = (t) =>
   t.scenarioType === 'MONEY_SEND' || t.cardType === 'TRANSFER';
+
+const isSiteTransferTxn = (t) =>
+  t.scenarioType === 'SITE_TRANSFER' || t.cardType === 'SITE_TRF';
 
 export default function DailyLedger({ selectedDate, setSelectedDate }) {
   const [sites, setSites] = useState([]);
@@ -132,12 +136,13 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
   const [customerName, setCustomerName] = useState('');
   const [amountSwiped, setAmountSwiped] = useState('');
   const [siteId, setSiteId] = useState('');
+  const [targetSiteId, setTargetSiteId] = useState('');
   const [cardType, setCardType] = useState('');
   const [siteChargePct, setSiteChargePct] = useState('');
   const [mySidePct, setMySidePct] = useState('');
   const [transferCharge, setTransferCharge] = useState('');
   const [scenarioType, setScenarioType] = useState('PAID');
-  const [entryMode, setEntryMode] = useState('SWIPE'); // 'SWIPE' or 'MONEY_SEND'
+  const [entryMode, setEntryMode] = useState('SWIPE'); // 'SWIPE' | 'MONEY_SEND' | 'SITE_TRANSFER'
   const [interestPct, setInterestPct] = useState('');
   const [interestAmount, setInterestAmount] = useState('');
   const [repaidAmount, setRepaidAmount] = useState('');
@@ -192,6 +197,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
     loadRangeCards();
 
     if (!siteId && sitesRes.data.length > 0) setSiteId(sitesRes.data[0].id);
+    if (!targetSiteId && sitesRes.data.length > 1) setTargetSiteId(sitesRes.data[1].id);
     if (!cardType && cardsRes.data.length > 0) setCardType(cardsRes.data[0].cardName);
   };
 
@@ -215,6 +221,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
       : mySideAmt - siteFeeOnly;
 
   const isMoneySend = entryMode === 'MONEY_SEND';
+  const isSiteTransfer = entryMode === 'SITE_TRANSFER';
   const intPct = parseFloat(interestPct) || 0;
   const computedInterestAmt =
     interestAmount !== '' && !Number.isNaN(parseFloat(interestAmount))
@@ -227,7 +234,21 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
   const handleAddTransaction = async (e) => {
     e.preventDefault();
     try {
-      if (isMoneySend) {
+      if (isSiteTransfer) {
+        if (!targetSiteId || String(siteId) === String(targetSiteId)) {
+          showToast('Sending site and receiving site must be different.', 'error');
+          return;
+        }
+        await api.post('/ledger/transactions', {
+          txnDate: selectedDate,
+          siteId,
+          targetSiteId,
+          amountSwiped: amt,
+          transferCharge: trf,
+          notes,
+          scenarioType: 'SITE_TRANSFER',
+        });
+      } else if (isMoneySend) {
         await api.post('/ledger/transactions', {
           txnDate: selectedDate,
           customerName,
@@ -266,7 +287,11 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
       setRepaidAmount('');
       setNotes('');
       showToast(
-        isMoneySend ? 'Money Sent entry added.' : 'Entry added to register.',
+        isSiteTransfer
+          ? 'Site-to-site transfer saved.'
+          : isMoneySend
+          ? 'Money Sent entry added.'
+          : 'Entry added to register.',
         'success'
       );
       loadDayData();
@@ -414,12 +439,16 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
         statusFilter !== 'PAID' &&
         normalizedStatus === statusFilter);
 
-    const matchesSite = siteFilter === 'ALL' || t.site?.siteCode === siteFilter;
+    const matchesSite =
+      siteFilter === 'ALL' ||
+      t.site?.siteCode === siteFilter ||
+      t.targetSite?.siteCode === siteFilter;
 
     const matchesSearch =
       !searchTerm.trim() ||
       t.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (t.site?.siteCode || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (t.targetSite?.siteCode || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (t.cardType || '').toLowerCase().includes(searchTerm.toLowerCase());
 
     return matchesStatus && matchesSite && matchesSearch;
@@ -572,9 +601,9 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
           >
             <FileText size={15} /> PDF
           </button>
-          <button type="button" className="btn-primary" onClick={handleCloseDay}>
+          {/* <button type="button" className="btn-primary" onClick={handleCloseDay}>
             <Lock size={15} /> Close Day &amp; Roll Over
-          </button>
+          </button> */}
         </div>
       </div>
 
@@ -924,30 +953,129 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
         </div>
       </div>
 
-      {/* 4. New Swipe / Money Sent Entry Form */}
+      {/* 4. New Swipe / Money Sent / Site Transfer Entry Form */}
       {showEntryDrawer && (
         <form className="card entry-form" onSubmit={handleAddTransaction}>
           <div className="section-header-row">
-            <h3>{isMoneySend ? 'New Money Sent (Client Transfer)' : 'New Swipe Entry'}</h3>
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <h3>
+              {isSiteTransfer
+                ? 'Site-to-Site Transfer (FI → SI)'
+                : isMoneySend
+                ? 'New Money Sent (Client Transfer)'
+                : 'New Swipe Entry'}
+            </h3>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               <button
                 type="button"
-                className={!isMoneySend ? 'btn-primary' : 'btn-secondary'}
+                className={entryMode === 'SWIPE' ? 'btn-primary' : 'btn-secondary'}
                 onClick={() => setEntryMode('SWIPE')}
               >
                 Card Swipe
               </button>
               <button
                 type="button"
-                className={isMoneySend ? 'btn-primary' : 'btn-secondary'}
+                className={entryMode === 'MONEY_SEND' ? 'btn-primary' : 'btn-secondary'}
                 onClick={() => setEntryMode('MONEY_SEND')}
               >
                 Money Sent (Transfer)
               </button>
+              <button
+                type="button"
+                className={entryMode === 'SITE_TRANSFER' ? 'btn-primary' : 'btn-secondary'}
+                onClick={() => setEntryMode('SITE_TRANSFER')}
+              >
+                Site Transfer (FI → SI)
+              </button>
             </div>
           </div>
 
-          {isMoneySend ? (
+          {isSiteTransfer ? (
+            <>
+              <div className="form-grid-manual">
+                <div>
+                  <label>1. From Site (Deducted) *</label>
+                  <select value={siteId} onChange={(e) => setSiteId(e.target.value)} required>
+                    {sites.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.siteCode}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label>2. To Site (Added) *</label>
+                  <select
+                    value={targetSiteId}
+                    onChange={(e) => setTargetSiteId(e.target.value)}
+                    required
+                  >
+                    <option value="">Select receiving site</option>
+                    {sites.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.siteCode}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label>3. Amount *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="20000"
+                    value={amountSwiped}
+                    onChange={(e) => setAmountSwiped(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label>4. Transfer Charge (Optional)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="0"
+                    value={transferCharge}
+                    onChange={(e) => setTransferCharge(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label>5. Notes (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Internal balance move"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="form-grid-auto">
+                <div>
+                  <label>Deducted from Sending Site</label>
+                  <input
+                    type="text"
+                    className="auto-box"
+                    value={`-${formatSiteMoney(amt + trf)}`}
+                    readOnly
+                  />
+                </div>
+                <div>
+                  <label>Added to Receiving Site</label>
+                  <input
+                    type="text"
+                    className="auto-box-profit"
+                    value={`+${formatSiteMoney(amt)}`}
+                    readOnly
+                  />
+                </div>
+                <div>
+                  <button type="submit" className="btn-primary w-full">
+                    <Plus size={16} /> Save Site Transfer
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : isMoneySend ? (
             <>
               <div className="form-grid-manual">
                 <div>
@@ -1330,6 +1458,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
           <tbody>
             {filteredTransactions.map((t, index) => {
               const isTransfer = isTransferTxn(t);
+              const isSiteTrf = isSiteTransferTxn(t);
               return (
                 <tr key={t.id}>
                   <td>{index + 1}</td>
@@ -1338,7 +1467,11 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   </td>
                   <td className="num">{formatMoney(t.amountSwiped)}</td>
                   <td className="center">
-                    <span className="badge">{t.site?.siteCode}</span>
+                    <span className="badge">
+                      {isSiteTrf && t.targetSite
+                        ? `${t.site?.siteCode} → ${t.targetSite?.siteCode}`
+                        : t.site?.siteCode}
+                    </span>
                   </td>
                   <td className="center">{t.cardType}</td>
                   <td className="num">{t.siteChargePct}%</td>
@@ -1359,7 +1492,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   </td>
                   <td className="center">
                     <span className={`status-badge status-${t.status.toLowerCase()}`}>
-                      {STATUS_LABELS[t.status] || t.status}
+                      {isSiteTrf ? 'Site Transfer' : STATUS_LABELS[t.status] || t.status}
                     </span>
                     {isTransfer && Number(t.clientPendingAmount) > 0 && (
                       <div
