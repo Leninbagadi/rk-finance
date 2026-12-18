@@ -28,7 +28,6 @@ const STATUS_LABELS = {
   PARTIAL: 'Partial',
   SETTLED: 'Settled',
   MONEY_SEND: 'Money Sent',
-  SITE_TRANSFER: 'Site Transfer',
 };
 
 // Rounded whole-rupee formatter (NO decimals for non-site amounts)
@@ -42,12 +41,9 @@ const formatSiteMoney = (val) =>
     maximumFractionDigits: 2,
   })}`;
 
-// Helpers to identify transfer types
+// Helper to check if a transaction is a Money Sent transfer
 const isTransferTxn = (t) =>
   t.scenarioType === 'MONEY_SEND' || t.cardType === 'TRANSFER';
-
-const isSiteTransferTxn = (t) =>
-  t.scenarioType === 'SITE_TRANSFER' || t.cardType === 'SITE_TRF';
 
 export default function DailyLedger({ selectedDate, setSelectedDate }) {
   const [sites, setSites] = useState([]);
@@ -136,13 +132,13 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
   const [customerName, setCustomerName] = useState('');
   const [amountSwiped, setAmountSwiped] = useState('');
   const [siteId, setSiteId] = useState('');
-  const [targetSiteId, setTargetSiteId] = useState('');
+  const [targetSiteId, setTargetSiteId] = useState(''); // Receiving site for repaid money
   const [cardType, setCardType] = useState('');
   const [siteChargePct, setSiteChargePct] = useState('');
   const [mySidePct, setMySidePct] = useState('');
   const [transferCharge, setTransferCharge] = useState('');
   const [scenarioType, setScenarioType] = useState('PAID');
-  const [entryMode, setEntryMode] = useState('SWIPE'); // 'SWIPE' | 'MONEY_SEND' | 'SITE_TRANSFER'
+  const [entryMode, setEntryMode] = useState('SWIPE'); // 'SWIPE' or 'MONEY_SEND'
   const [interestPct, setInterestPct] = useState('');
   const [interestAmount, setInterestAmount] = useState('');
   const [repaidAmount, setRepaidAmount] = useState('');
@@ -163,6 +159,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
     customerName: '',
     amountSwiped: '',
     siteId: '',
+    targetSiteId: '',
     cardType: '',
     siteChargePct: '',
     mySidePct: '',
@@ -197,7 +194,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
     loadRangeCards();
 
     if (!siteId && sitesRes.data.length > 0) setSiteId(sitesRes.data[0].id);
-    if (!targetSiteId && sitesRes.data.length > 1) setTargetSiteId(sitesRes.data[1].id);
+    if (!targetSiteId && sitesRes.data.length > 0) setTargetSiteId(sitesRes.data[0].id);
     if (!cardType && cardsRes.data.length > 0) setCardType(cardsRes.data[0].cardName);
   };
 
@@ -221,7 +218,6 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
       : mySideAmt - siteFeeOnly;
 
   const isMoneySend = entryMode === 'MONEY_SEND';
-  const isSiteTransfer = entryMode === 'SITE_TRANSFER';
   const intPct = parseFloat(interestPct) || 0;
   const computedInterestAmt =
     interestAmount !== '' && !Number.isNaN(parseFloat(interestAmount))
@@ -234,26 +230,13 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
   const handleAddTransaction = async (e) => {
     e.preventDefault();
     try {
-      if (isSiteTransfer) {
-        if (!targetSiteId || String(siteId) === String(targetSiteId)) {
-          showToast('Sending site and receiving site must be different.', 'error');
-          return;
-        }
-        await api.post('/ledger/transactions', {
-          txnDate: selectedDate,
-          siteId,
-          targetSiteId,
-          amountSwiped: amt,
-          transferCharge: trf,
-          notes,
-          scenarioType: 'SITE_TRANSFER',
-        });
-      } else if (isMoneySend) {
+      if (isMoneySend) {
         await api.post('/ledger/transactions', {
           txnDate: selectedDate,
           customerName,
           amountSwiped: amt,
           siteId,
+          targetSiteId: targetSiteId || siteId,
           cardType: 'TRANSFER',
           siteChargePct: 0,
           mySidePct: intPct,
@@ -287,11 +270,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
       setRepaidAmount('');
       setNotes('');
       showToast(
-        isSiteTransfer
-          ? 'Site-to-site transfer saved.'
-          : isMoneySend
-          ? 'Money Sent entry added.'
-          : 'Entry added to register.',
+        isMoneySend ? 'Money Sent entry added.' : 'Entry added to register.',
         'success'
       );
       loadDayData();
@@ -325,6 +304,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
           customerName: txn.customerName,
           amountSwiped: txn.amountSwiped,
           siteId: txn.site?.id || '',
+          targetSiteId: txn.targetSite?.id || txn.site?.id || '',
           cardType: txn.cardType,
           siteChargePct: txn.siteChargePct,
           mySidePct: txn.mySidePct,
@@ -363,6 +343,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
             customerName: editForm.customerName,
             amountSwiped: parseFloat(editForm.amountSwiped) || 0,
             siteId: editForm.siteId,
+            targetSiteId: editForm.targetSiteId || editForm.siteId,
             cardType: 'TRANSFER',
             siteChargePct: 0,
             mySidePct: parseFloat(editForm.interestPct) || 0,
@@ -404,10 +385,10 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
     }
   };
 
-  const handleUpdateOpening = async (targetSiteId, newOpening) => {
+  const handleUpdateOpening = async (targetSiteIdParam, newOpening) => {
     await api.put('/ledger/balances/opening', {
       date: selectedDate,
-      siteId: targetSiteId,
+      siteId: targetSiteIdParam,
       openingBalance: newOpening,
     });
     loadDayData();
@@ -607,7 +588,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
         </div>
       </div>
 
-      {/* 1. Overall / Date-Range Summary Cards (Click any card to filter table across range) */}
+      {/* 1. Overall / Date-Range Summary Cards */}
       <div className="overall-cards-wrapper">
         <div className="overall-cards-topbar">
           <div>
@@ -712,7 +693,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
         </div>
       </div>
 
-      {/* 1b. Daily Summary Breakdown by Status (Click any card to filter selectedDate) */}
+      {/* 1b. Daily Summary Breakdown by Status */}
       <div className="money-breakdown-grid">
         <div
           className={`money-stat-card ${tableScope === 'DAY' && statusFilter === 'ALL' ? 'selected' : ''}`}
@@ -953,129 +934,30 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
         </div>
       </div>
 
-      {/* 4. New Swipe / Money Sent / Site Transfer Entry Form */}
+      {/* 4. New Swipe / Money Sent Entry Form (ONLY 2 FORMS) */}
       {showEntryDrawer && (
         <form className="card entry-form" onSubmit={handleAddTransaction}>
           <div className="section-header-row">
-            <h3>
-              {isSiteTransfer
-                ? 'Site-to-Site Transfer (FI → SI)'
-                : isMoneySend
-                ? 'New Money Sent (Client Transfer)'
-                : 'New Swipe Entry'}
-            </h3>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <h3>{isMoneySend ? 'New Money Sent (Client Transfer)' : 'New Swipe Entry'}</h3>
+            <div style={{ display: 'flex', gap: '8px' }}>
               <button
                 type="button"
-                className={entryMode === 'SWIPE' ? 'btn-primary' : 'btn-secondary'}
+                className={!isMoneySend ? 'btn-primary' : 'btn-secondary'}
                 onClick={() => setEntryMode('SWIPE')}
               >
                 Card Swipe
               </button>
               <button
                 type="button"
-                className={entryMode === 'MONEY_SEND' ? 'btn-primary' : 'btn-secondary'}
+                className={isMoneySend ? 'btn-primary' : 'btn-secondary'}
                 onClick={() => setEntryMode('MONEY_SEND')}
               >
                 Money Sent (Transfer)
               </button>
-              <button
-                type="button"
-                className={entryMode === 'SITE_TRANSFER' ? 'btn-primary' : 'btn-secondary'}
-                onClick={() => setEntryMode('SITE_TRANSFER')}
-              >
-                Site Transfer (FI → SI)
-              </button>
             </div>
           </div>
 
-          {isSiteTransfer ? (
-            <>
-              <div className="form-grid-manual">
-                <div>
-                  <label>1. From Site (Deducted) *</label>
-                  <select value={siteId} onChange={(e) => setSiteId(e.target.value)} required>
-                    {sites.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.siteCode}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label>2. To Site (Added) *</label>
-                  <select
-                    value={targetSiteId}
-                    onChange={(e) => setTargetSiteId(e.target.value)}
-                    required
-                  >
-                    <option value="">Select receiving site</option>
-                    {sites.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.siteCode}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label>3. Amount *</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    placeholder="20000"
-                    value={amountSwiped}
-                    onChange={(e) => setAmountSwiped(e.target.value)}
-                    required
-                  />
-                </div>
-                <div>
-                  <label>4. Transfer Charge (Optional)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    placeholder="0"
-                    value={transferCharge}
-                    onChange={(e) => setTransferCharge(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label>5. Notes (Optional)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Internal balance move"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="form-grid-auto">
-                <div>
-                  <label>Deducted from Sending Site</label>
-                  <input
-                    type="text"
-                    className="auto-box"
-                    value={`-${formatSiteMoney(amt + trf)}`}
-                    readOnly
-                  />
-                </div>
-                <div>
-                  <label>Added to Receiving Site</label>
-                  <input
-                    type="text"
-                    className="auto-box-profit"
-                    value={`+${formatSiteMoney(amt)}`}
-                    readOnly
-                  />
-                </div>
-                <div>
-                  <button type="submit" className="btn-primary w-full">
-                    <Plus size={16} /> Save Site Transfer
-                  </button>
-                </div>
-              </div>
-            </>
-          ) : isMoneySend ? (
+          {isMoneySend ? (
             <>
               <div className="form-grid-manual">
                 <div>
@@ -1100,8 +982,12 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   />
                 </div>
                 <div>
-                  <label>3. Site (Deducted From) *</label>
-                  <select value={siteId} onChange={(e) => setSiteId(e.target.value)} required>
+                  <label>3. Sent From Site (Deducted) *</label>
+                  <select
+                    value={siteId}
+                    onChange={(e) => setSiteId(e.target.value)}
+                    required
+                  >
                     {sites.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.siteCode}
@@ -1110,7 +996,21 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   </select>
                 </div>
                 <div>
-                  <label>4. Interest % (Optional)</label>
+                  <label>4. Repaid To Site (Added) *</label>
+                  <select
+                    value={targetSiteId}
+                    onChange={(e) => setTargetSiteId(e.target.value)}
+                    required
+                  >
+                    {sites.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.siteCode}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label>5. Interest % (Optional)</label>
                   <input
                     type="number"
                     step="0.01"
@@ -1123,7 +1023,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   />
                 </div>
                 <div>
-                  <label>5. Interest ₹ (Flat Override)</label>
+                  <label>6. Interest ₹ (Flat Override)</label>
                   <input
                     type="number"
                     step="0.01"
@@ -1133,7 +1033,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   />
                 </div>
                 <div>
-                  <label>6. Transfer Charge</label>
+                  <label>7. Transfer Charge</label>
                   <input
                     type="number"
                     step="0.01"
@@ -1143,7 +1043,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   />
                 </div>
                 <div>
-                  <label>7. Initial Repaid ₹ (If any)</label>
+                  <label>8. Repaid Amount ₹ (If any)</label>
                   <input
                     type="number"
                     step="0.01"
@@ -1153,7 +1053,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   />
                 </div>
                 <div>
-                  <label>8. Notes (Optional)</label>
+                  <label>9. Notes (Optional)</label>
                   <input
                     type="text"
                     placeholder="e.g. Hand loan"
@@ -1192,7 +1092,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   />
                 </div>
                 <div>
-                  <label>Deducted from Site</label>
+                  <label>Deducted from Sending Site</label>
                   <input
                     type="text"
                     className="auto-box-profit"
@@ -1458,7 +1358,10 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
           <tbody>
             {filteredTransactions.map((t, index) => {
               const isTransfer = isTransferTxn(t);
-              const isSiteTrf = isSiteTransferTxn(t);
+              const showDualSites =
+                isTransfer &&
+                t.targetSite &&
+                t.targetSite.id !== t.site?.id;
               return (
                 <tr key={t.id}>
                   <td>{index + 1}</td>
@@ -1468,7 +1371,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   <td className="num">{formatMoney(t.amountSwiped)}</td>
                   <td className="center">
                     <span className="badge">
-                      {isSiteTrf && t.targetSite
+                      {showDualSites
                         ? `${t.site?.siteCode} → ${t.targetSite?.siteCode}`
                         : t.site?.siteCode}
                     </span>
@@ -1483,7 +1386,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                     <strong>{formatMoney(isTransfer ? t.repaidAmount : t.customerSent)}</strong>
                     {isTransfer && (
                       <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-                        Repaid
+                        Repaid{showDualSites ? ` to ${t.targetSite?.siteCode}` : ''}
                       </div>
                     )}
                   </td>
@@ -1492,7 +1395,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   </td>
                   <td className="center">
                     <span className={`status-badge status-${t.status.toLowerCase()}`}>
-                      {isSiteTrf ? 'Site Transfer' : STATUS_LABELS[t.status] || t.status}
+                      {STATUS_LABELS[t.status] || t.status}
                     </span>
                     {isTransfer && Number(t.clientPendingAmount) > 0 && (
                       <div
@@ -1736,10 +1639,25 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                     />
                   </div>
                   <div>
-                    <label>Site (Deducted From) *</label>
+                    <label>Sent From Site (Deducted) *</label>
                     <select
                       value={editForm.siteId}
                       onChange={(e) => setEditForm({ ...editForm, siteId: e.target.value })}
+                    >
+                      {sites.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.siteCode}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label>Repaid To Site (Added) *</label>
+                    <select
+                      value={editForm.targetSiteId}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, targetSiteId: e.target.value })
+                      }
                     >
                       {sites.map((s) => (
                         <option key={s.id} value={s.id}>
