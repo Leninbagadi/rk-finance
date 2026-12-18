@@ -3,7 +3,6 @@ import api from '../api';
 import { exportToExcel, exportToPDF } from '../utils/exportReports';
 import {
   CheckCircle2,
-  Lock,
   FileSpreadsheet,
   FileText,
   Plus,
@@ -30,18 +29,15 @@ const STATUS_LABELS = {
   MONEY_SEND: 'Money Sent',
 };
 
-// Rounded whole-rupee formatter (NO decimals for non-site amounts)
 const formatMoney = (val) =>
   `₹${Math.round(Number(val) || 0).toLocaleString('en-IN')}`;
 
-// Decimal formatter (2 decimals ONLY for site balances & site given)
 const formatSiteMoney = (val) =>
   `₹${(Number(val) || 0).toLocaleString('en-IN', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
 
-// Helper to check if a transaction is a Money Sent transfer
 const isTransferTxn = (t) =>
   t.scenarioType === 'MONEY_SEND' || t.cardType === 'TRANSFER';
 
@@ -52,7 +48,6 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
   const [transactions, setTransactions] = useState([]);
   const [upiPayments, setUpiPayments] = useState([]);
 
-  // Independent Date-Range State (Overall Summary KPI Cards)
   const [cardFromDate, setCardFromDate] = useState('');
   const [cardToDate, setCardToDate] = useState('');
   const [rangeTransactions, setRangeTransactions] = useState([]);
@@ -66,7 +61,6 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
     setRangeTransactions(res.data);
   };
 
-  // Overall / Date-Range Totals (Accurate Pending + Settled for Partial Transfers)
   const rPaidTxns = rangeTransactions.filter(
     (t) => t.status === 'PAID' || t.status === 'SETTLED'
   );
@@ -111,10 +105,9 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
     loadRangeCards();
   }, [cardFromDate, cardToDate]);
 
-  // Interactive Filters
   const [showEntryDrawer, setShowEntryDrawer] = useState(true);
   const [statusFilter, setStatusFilter] = useState('ALL');
-  const [tableScope, setTableScope] = useState('DAY'); // 'DAY' or 'RANGE'
+  const [tableScope, setTableScope] = useState('DAY');
   const [siteFilter, setSiteFilter] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const tableRef = useRef(null);
@@ -128,30 +121,25 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
     }, 50);
   };
 
-  // Manual Entry Fields
   const [customerName, setCustomerName] = useState('');
   const [amountSwiped, setAmountSwiped] = useState('');
   const [siteId, setSiteId] = useState('');
-  const [targetSiteId, setTargetSiteId] = useState(''); // Receiving site for repaid money
   const [cardType, setCardType] = useState('');
   const [siteChargePct, setSiteChargePct] = useState('');
   const [mySidePct, setMySidePct] = useState('');
   const [transferCharge, setTransferCharge] = useState('');
   const [scenarioType, setScenarioType] = useState('PAID');
-  const [entryMode, setEntryMode] = useState('SWIPE'); // 'SWIPE' or 'MONEY_SEND'
+  const [entryMode, setEntryMode] = useState('SWIPE');
   const [interestPct, setInterestPct] = useState('');
   const [interestAmount, setInterestAmount] = useState('');
-  const [repaidAmount, setRepaidAmount] = useState('');
   const [notes, setNotes] = useState('');
 
-  // Action Password Gate State
   const [authModal, setAuthModal] = useState({ open: false, mode: null, txn: null });
   const [actionPassword, setActionPassword] = useState('');
   const [verifiedPassword, setVerifiedPassword] = useState('');
   const [authError, setAuthError] = useState('');
   const [toast, setToast] = useState(null);
 
-  // Edit Modal State
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editForm, setEditForm] = useState({
     id: null,
@@ -194,7 +182,6 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
     loadRangeCards();
 
     if (!siteId && sitesRes.data.length > 0) setSiteId(sitesRes.data[0].id);
-    if (!targetSiteId && sitesRes.data.length > 0) setTargetSiteId(sitesRes.data[0].id);
     if (!cardType && cardsRes.data.length > 0) setCardType(cardsRes.data[0].cardName);
   };
 
@@ -202,7 +189,6 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
     loadDayData();
   }, [selectedDate]);
 
-  // Live Preview Calculations
   const amt = parseFloat(amountSwiped) || 0;
   const sPct = parseFloat(siteChargePct) || 0;
   const mPct = parseFloat(mySidePct) || 0;
@@ -223,9 +209,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
     interestAmount !== '' && !Number.isNaN(parseFloat(interestAmount))
       ? parseFloat(interestAmount)
       : (amt * intPct) / 100;
-  const initRepaid = parseFloat(repaidAmount) || 0;
   const transferTotalDue = amt + computedInterestAmt;
-  const transferPending = Math.max(0, transferTotalDue - initRepaid);
 
   const handleAddTransaction = async (e) => {
     e.preventDefault();
@@ -236,14 +220,14 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
           customerName,
           amountSwiped: amt,
           siteId,
-          targetSiteId: targetSiteId || siteId,
+          targetSiteId: null,
           cardType: 'TRANSFER',
           siteChargePct: 0,
           mySidePct: intPct,
           transferCharge: trf,
           interestPct: intPct,
           interestAmount: computedInterestAmt,
-          repaidAmount: initRepaid,
+          repaidAmount: 0,
           notes,
           scenarioType: 'MONEY_SEND',
         });
@@ -267,16 +251,11 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
       setTransferCharge('');
       setInterestPct('');
       setInterestAmount('');
-      setRepaidAmount('');
       setNotes('');
-      showToast(
-        isMoneySend ? 'Money Sent entry added.' : 'Entry added to register.',
-        'success'
-      );
+      showToast('Saved.', 'success');
       loadDayData();
     } catch (err) {
-      console.error('Save transaction failed:', err);
-      const msg = err.response?.data?.message || err.message || 'Failed to save entry.';
+      const msg = err.response?.data?.message || err.message || 'Failed to save.';
       showToast(msg, 'error');
     }
   };
@@ -322,11 +301,11 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
         await api.delete(`/ledger/transactions/${txn.id}`, {
           headers: { 'X-Action-Password': actionPassword },
         });
-        showToast('Entry deleted.', 'success');
+        showToast('Deleted.', 'success');
         loadDayData();
       }
     } catch (err) {
-      const msg = err.response?.data?.message || 'Wrong Action Password!';
+      const msg = err.response?.data?.message || 'Wrong Action Password';
       setAuthError(msg);
       setActionPassword('');
       showToast(msg, 'error');
@@ -377,10 +356,10 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
       });
       setEditModalOpen(false);
       setVerifiedPassword('');
-      showToast('Entry updated.', 'success');
+      showToast('Updated.', 'success');
       loadDayData();
     } catch (err) {
-      const msg = err.response?.data?.message || err.message || 'Failed to update entry.';
+      const msg = err.response?.data?.message || err.message || 'Update failed.';
       showToast(msg, 'error');
     }
   };
@@ -394,14 +373,6 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
     loadDayData();
   };
 
-  const handleCloseDay = async () => {
-    if (!window.confirm(`Close register for ${selectedDate} and roll balances forward to tomorrow?`)) return;
-    await api.post(`/ledger/balances/close-day?date=${selectedDate}`);
-    showToast('Day closed & balances carried forward.', 'success');
-    loadDayData();
-  };
-
-  // Filtered table rows (supports Daily, Overall Range, Status, and Site filters)
   const sourceTransactions = tableScope === 'RANGE' ? rangeTransactions : transactions;
 
   const filteredTransactions = sourceTransactions.filter((t) => {
@@ -435,7 +406,6 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
     return matchesStatus && matchesSite && matchesSearch;
   });
 
-  // Daily Money Categorized by Status (Accurate Pending + Settled for Partial Transfers)
   const paidTxns = transactions.filter(
     (t) => t.status === 'PAID' || t.status === 'SETTLED'
   );
@@ -472,11 +442,8 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
     0
   );
 
-  // Site Balances (Keep 2 decimals)
   const totalOpening = balances.reduce((s, b) => s + Number(b.openingBalance), 0);
   const totalClosing = balances.reduce((s, b) => s + Number(b.closingBalance), 0);
-
-  // Profit & Summary (Rounded)
   const totalProfit = transactions.reduce((s, t) => s + Number(t.benefitProfit), 0);
   const totalClientPending = transactions.reduce(
     (s, t) => s + Number(t.clientPendingAmount),
@@ -487,19 +454,17 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
     0
   );
 
-  // Donut Chart Segments
   const totalCount = Math.max(transactions.length, 1);
   const radius = 44;
   const circumference = 2 * Math.PI * radius;
   const segments = [
-    { key: 'PAID', label: 'Paid / Settled', count: paidTxns.length, amount: paidMoney, color: '#10b981' },
-    { key: 'UPI_PAYMENT', label: 'UPI Payment', count: upiTxns.length, amount: upiMoney, color: '#7c5dfa' },
-    { key: 'PENDING', label: 'Pending Due', count: pendingTxns.length, amount: pendingMoney, color: '#f43f5e' },
+    { key: 'PAID', label: 'Paid', count: paidTxns.length, amount: paidMoney, color: '#10b981' },
+    { key: 'UPI_PAYMENT', label: 'UPI', count: upiTxns.length, amount: upiMoney, color: '#7c5dfa' },
+    { key: 'PENDING', label: 'Pending', count: pendingTxns.length, amount: pendingMoney, color: '#f43f5e' },
     { key: 'PROCESSING', label: 'Processing', count: processingTxns.length, amount: processingMoney, color: '#f59e0b' },
   ];
   let cumulativeOffset = 0;
 
-  // Cumulative Profit Sparkline
   const chartWidth = 480;
   const chartHeight = 120;
   const runningProfits = transactions.reduce((acc, t) => {
@@ -535,7 +500,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
       <div className="toolbar">
         <div className="date-picker-box">
           <Calendar size={17} style={{ color: 'var(--accent)' }} />
-          <label>Register Date:</label>
+          <label>Date:</label>
           <input
             type="date"
             value={selectedDate}
@@ -552,7 +517,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
             onClick={() => setShowEntryDrawer(!showEntryDrawer)}
           >
             {showEntryDrawer ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-            {showEntryDrawer ? 'Hide Entry Form' : 'New Swipe Entry'}
+            {showEntryDrawer ? 'Hide Form' : 'New Entry'}
           </button>
           <button
             type="button"
@@ -582,25 +547,15 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
           >
             <FileText size={15} /> PDF
           </button>
-          {/* <button type="button" className="btn-primary" onClick={handleCloseDay}>
-            <Lock size={15} /> Close Day &amp; Roll Over
-          </button> */}
         </div>
       </div>
 
-      {/* 1. Overall / Date-Range Summary Cards */}
+      {/* Overall Summary */}
       <div className="overall-cards-wrapper">
         <div className="overall-cards-topbar">
-          <div>
-            <strong style={{ fontSize: '0.92rem', color: 'var(--text-main)' }}>
-              {cardFromDate || cardToDate
-                ? 'Selected Range Summary'
-                : 'Overall Total Summary (All Time)'}
-            </strong>
-            <span style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-              Click any card to view matching records across this range
-            </span>
-          </div>
+          <strong style={{ fontSize: '0.92rem', color: 'var(--text-main)' }}>
+            {cardFromDate || cardToDate ? 'Range Summary' : 'Overall Summary'}
+          </strong>
 
           <div className="overall-range-controls">
             <label style={{ margin: 0, fontSize: '0.75rem' }}>From:</label>
@@ -624,7 +579,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   setCardToDate('');
                 }}
               >
-                All Time
+                All
               </button>
             )}
           </div>
@@ -635,7 +590,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
             className={`money-stat-card ${tableScope === 'RANGE' && statusFilter === 'ALL' ? 'selected' : ''}`}
             onClick={() => applyCardFilter('RANGE', 'ALL')}
           >
-            <span className="kpi-label">Total Money ({rangeTransactions.length})</span>
+            <span className="kpi-label">Total ({rangeTransactions.length})</span>
             <div className="kpi-value">{formatMoney(overallTotalMoney)}</div>
           </div>
 
@@ -643,33 +598,23 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
             className={`money-stat-card card-paid ${tableScope === 'RANGE' && statusFilter === 'PAID' ? 'selected' : ''}`}
             onClick={() => applyCardFilter('RANGE', 'PAID')}
           >
-            <span className="kpi-label">Paid / Settled ({rPaidTxns.length})</span>
+            <span className="kpi-label">Paid ({rPaidTxns.length})</span>
             <div className="kpi-value text-green">{formatMoney(overallPaid)}</div>
-            {partialSettledRange > 0 && (
-              <small style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>
-                Incl. {formatMoney(partialSettledRange)} partial
-              </small>
-            )}
           </div>
 
           <div
             className={`money-stat-card card-pending ${tableScope === 'RANGE' && statusFilter === 'PENDING' ? 'selected' : ''}`}
             onClick={() => applyCardFilter('RANGE', 'PENDING')}
           >
-            <span className="kpi-label">Pending Due ({rPendingTxns.length})</span>
+            <span className="kpi-label">Pending ({rPendingTxns.length})</span>
             <div className="kpi-value text-red">{formatMoney(overallPending)}</div>
-            {partialSettledRange > 0 && (
-              <small style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>
-                Settled: {formatMoney(partialSettledRange)}
-              </small>
-            )}
           </div>
 
           <div
             className={`money-stat-card card-upi ${tableScope === 'RANGE' && statusFilter === 'UPI_PAYMENT' ? 'selected' : ''}`}
             onClick={() => applyCardFilter('RANGE', 'UPI_PAYMENT')}
           >
-            <span className="kpi-label">UPI Payment ({rUpiTxns.length})</span>
+            <span className="kpi-label">UPI ({rUpiTxns.length})</span>
             <div className="kpi-value" style={{ color: 'var(--accent)' }}>
               {formatMoney(overallUpi)}
             </div>
@@ -687,62 +632,51 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
             className="money-stat-card card-profit"
             onClick={() => applyCardFilter('RANGE', 'ALL')}
           >
-            <span className="kpi-label">Total Profit / Benefit</span>
+            <span className="kpi-label">Profit</span>
             <div className="kpi-value text-green">{formatMoney(overallProfit)}</div>
           </div>
         </div>
       </div>
 
-      {/* 1b. Daily Summary Breakdown by Status */}
+      {/* Daily Summary */}
       <div className="money-breakdown-grid">
         <div
           className={`money-stat-card ${tableScope === 'DAY' && statusFilter === 'ALL' ? 'selected' : ''}`}
           onClick={() => applyCardFilter('DAY', 'ALL')}
         >
-          <span className="kpi-label">Daily Total ({selectedDate})</span>
+          <span className="kpi-label">Today ({transactions.length})</span>
           <div className="kpi-value">{formatMoney(totalAllMoney)}</div>
-          <small style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
-            {transactions.length} total entries
-          </small>
         </div>
 
         <div
           className={`money-stat-card ${tableScope === 'DAY' && statusFilter === 'PAID' ? 'selected' : ''}`}
           onClick={() => applyCardFilter('DAY', 'PAID')}
         >
-          <span className="kpi-label">Paid / Settled ({paidTxns.length})</span>
+          <span className="kpi-label">Paid ({paidTxns.length})</span>
           <div className="kpi-value text-green">{formatMoney(paidMoney)}</div>
-          <small style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
-            {partialSettledToday > 0
-              ? `Incl. ${formatMoney(partialSettledToday)} partial`
-              : 'Settled entries'}
-          </small>
         </div>
 
         <div
           className={`money-stat-card ${tableScope === 'DAY' && statusFilter === 'PENDING' ? 'selected' : ''}`}
           onClick={() => applyCardFilter('DAY', 'PENDING')}
         >
-          <span className="kpi-label">Pending Due ({pendingTxns.length})</span>
+          <span className="kpi-label">Pending ({pendingTxns.length})</span>
           <div className="kpi-value text-red">{formatMoney(pendingMoney)}</div>
-          <small style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
-            {partialSettledToday > 0
-              ? `Settled so far: ${formatMoney(partialSettledToday)}`
-              : 'Awaiting payment'}
-          </small>
+          {partialSettledToday > 0 && (
+            <small style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>
+              Paid: {formatMoney(partialSettledToday)}
+            </small>
+          )}
         </div>
 
         <div
           className={`money-stat-card ${tableScope === 'DAY' && statusFilter === 'UPI_PAYMENT' ? 'selected' : ''}`}
           onClick={() => applyCardFilter('DAY', 'UPI_PAYMENT')}
         >
-          <span className="kpi-label">UPI Payment ({upiTxns.length})</span>
+          <span className="kpi-label">UPI ({upiTxns.length})</span>
           <div className="kpi-value" style={{ color: 'var(--accent)' }}>
             {formatMoney(upiMoney)}
           </div>
-          <small style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
-            Direct &amp; cleared UPI
-          </small>
         </div>
 
         <div
@@ -751,13 +685,10 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
         >
           <span className="kpi-label">Processing ({processingTxns.length})</span>
           <div className="kpi-value text-amber">{formatMoney(processingMoney)}</div>
-          <small style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
-            Stuck / blocked in site
-          </small>
         </div>
       </div>
 
-      {/* 2. Site Liquidity Wallet Cards (Click to filter by site) */}
+      {/* Site Wallet Cards */}
       <div className="wallet-strip">
         {balances.map((b) => {
           const code = b.site?.siteCode;
@@ -774,7 +705,6 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
               onClick={() =>
                 applyCardFilter(tableScope, statusFilter, isSiteSelected ? 'ALL' : code)
               }
-              title={`Click to filter ${code} transactions`}
             >
               <div className="wallet-top">
                 <span className="wallet-site-tag">
@@ -793,7 +723,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                     letterSpacing: '0.05em',
                   }}
                 >
-                  Site Closing Balance
+                  Closing Balance
                 </div>
                 <div className="wallet-balance">{formatSiteMoney(b.closingBalance)}</div>
               </div>
@@ -814,17 +744,17 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
         })}
       </div>
 
-      {/* 3. Theme-Adaptive Analytics Row */}
+      {/* Analytics */}
       <div className="analytics-grid">
         <div className="chart-card">
           <div className="chart-header">
             <div>
-              <div className="chart-title">Net Profit ({selectedDate})</div>
+              <div className="chart-title">Profit ({selectedDate})</div>
               <div className="chart-big-num text-green">{formatMoney(totalProfit)}</div>
             </div>
             <span className="chart-badge-pill">
               <TrendingUp size={13} style={{ verticalAlign: 'middle', marginRight: '4px' }} />
-              Total Money: {formatMoney(totalAllMoney)}
+              {formatMoney(totalAllMoney)}
             </span>
           </div>
 
@@ -853,10 +783,9 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
         <div className="chart-card">
           <div className="chart-header" style={{ marginBottom: '0.4rem' }}>
             <div>
-              <div className="chart-title">Money Breakdown by Status</div>
+              <div className="chart-title">Status Breakdown</div>
               <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                Pending Due: <strong className="text-red">{formatMoney(totalClientPending)}</strong>{' '}
-                • UPI Collected:{' '}
+                Due: <strong className="text-red">{formatMoney(totalClientPending)}</strong> • UPI:{' '}
                 <strong className="text-amber">{formatMoney(totalUpiReceived)}</strong>
               </div>
             </div>
@@ -934,11 +863,11 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
         </div>
       </div>
 
-      {/* 4. New Swipe / Money Sent Entry Form (ONLY 2 FORMS) */}
+      {/* Entry Form: Card Swipe / Money Sent */}
       {showEntryDrawer && (
         <form className="card entry-form" onSubmit={handleAddTransaction}>
           <div className="section-header-row">
-            <h3>{isMoneySend ? 'New Money Sent (Client Transfer)' : 'New Swipe Entry'}</h3>
+            <h3>{isMoneySend ? 'Money Sent' : 'Card Swipe'}</h3>
             <div style={{ display: 'flex', gap: '8px' }}>
               <button
                 type="button"
@@ -952,7 +881,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                 className={isMoneySend ? 'btn-primary' : 'btn-secondary'}
                 onClick={() => setEntryMode('MONEY_SEND')}
               >
-                Money Sent (Transfer)
+                Money Sent
               </button>
             </div>
           </div>
@@ -961,28 +890,26 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
             <>
               <div className="form-grid-manual">
                 <div>
-                  <label>1. Client Name *</label>
+                  <label>Client Name *</label>
                   <input
                     type="text"
-                    placeholder="e.g. Suresh"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     required
                   />
                 </div>
                 <div>
-                  <label>2. Principal Sent *</label>
+                  <label>Amount *</label>
                   <input
                     type="number"
                     step="0.01"
-                    placeholder="50000"
                     value={amountSwiped}
                     onChange={(e) => setAmountSwiped(e.target.value)}
                     required
                   />
                 </div>
                 <div>
-                  <label>3. Sent From Site (Deducted) *</label>
+                  <label>Site *</label>
                   <select
                     value={siteId}
                     onChange={(e) => setSiteId(e.target.value)}
@@ -996,25 +923,10 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   </select>
                 </div>
                 <div>
-                  <label>4. Repaid To Site (Added) *</label>
-                  <select
-                    value={targetSiteId}
-                    onChange={(e) => setTargetSiteId(e.target.value)}
-                    required
-                  >
-                    {sites.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.siteCode}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label>5. Interest % (Optional)</label>
+                  <label>Interest %</label>
                   <input
                     type="number"
                     step="0.01"
-                    placeholder="e.g. 2"
                     value={interestPct}
                     onChange={(e) => {
                       setInterestPct(e.target.value);
@@ -1023,40 +935,27 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   />
                 </div>
                 <div>
-                  <label>6. Interest ₹ (Flat Override)</label>
+                  <label>Interest ₹</label>
                   <input
                     type="number"
                     step="0.01"
-                    placeholder="e.g. 2000"
                     value={interestAmount}
                     onChange={(e) => setInterestAmount(e.target.value)}
                   />
                 </div>
                 <div>
-                  <label>7. Transfer Charge</label>
+                  <label>Transfer Charge</label>
                   <input
                     type="number"
                     step="0.01"
-                    placeholder="0"
                     value={transferCharge}
                     onChange={(e) => setTransferCharge(e.target.value)}
                   />
                 </div>
                 <div>
-                  <label>8. Repaid Amount ₹ (If any)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    placeholder="0"
-                    value={repaidAmount}
-                    onChange={(e) => setRepaidAmount(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label>9. Notes (Optional)</label>
+                  <label>Notes</label>
                   <input
                     type="text"
-                    placeholder="e.g. Hand loan"
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                   />
@@ -1065,7 +964,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
 
               <div className="form-grid-auto">
                 <div>
-                  <label>Interest Charged</label>
+                  <label>Interest</label>
                   <input
                     type="text"
                     className="auto-box"
@@ -1074,7 +973,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   />
                 </div>
                 <div>
-                  <label>Total Due (Principal + Int)</label>
+                  <label>Total Due</label>
                   <input
                     type="text"
                     className="auto-box-payout"
@@ -1083,16 +982,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   />
                 </div>
                 <div>
-                  <label>Pending Balance</label>
-                  <input
-                    type="text"
-                    className="auto-box"
-                    value={formatMoney(transferPending)}
-                    readOnly
-                  />
-                </div>
-                <div>
-                  <label>Deducted from Sending Site</label>
+                  <label>Site Debit</label>
                   <input
                     type="text"
                     className="auto-box-profit"
@@ -1102,7 +992,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                 </div>
                 <div>
                   <button type="submit" className="btn-primary w-full">
-                    <Plus size={16} /> Save Transfer
+                    <Plus size={16} /> Save
                   </button>
                 </div>
               </div>
@@ -1111,28 +1001,26 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
             <>
               <div className="form-grid-manual">
                 <div>
-                  <label>1. Customer Name *</label>
+                  <label>Customer Name *</label>
                   <input
                     type="text"
-                    placeholder="e.g. Raj"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     required
                   />
                 </div>
                 <div>
-                  <label>2. Amount Swiped *</label>
+                  <label>Amount Swiped *</label>
                   <input
                     type="number"
                     step="0.01"
-                    placeholder="100000"
                     value={amountSwiped}
                     onChange={(e) => setAmountSwiped(e.target.value)}
                     required
                   />
                 </div>
                 <div>
-                  <label>3. Site *</label>
+                  <label>Site *</label>
                   <select value={siteId} onChange={(e) => setSiteId(e.target.value)} required>
                     {sites.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -1142,7 +1030,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   </select>
                 </div>
                 <div>
-                  <label>4. Card Type *</label>
+                  <label>Card Type *</label>
                   <select value={cardType} onChange={(e) => setCardType(e.target.value)} required>
                     {cards.map((c) => (
                       <option key={c.id} value={c.cardName}>
@@ -1152,52 +1040,49 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   </select>
                 </div>
                 <div>
-                  <label>5. Site Charge % *</label>
+                  <label>Site Charge % *</label>
                   <input
                     type="number"
                     step="0.01"
-                    placeholder="1.5"
                     value={siteChargePct}
                     onChange={(e) => setSiteChargePct(e.target.value)}
                     required
                   />
                 </div>
                 <div>
-                  <label>6. My Side % *</label>
+                  <label>My Side % *</label>
                   <input
                     type="number"
                     step="0.01"
-                    placeholder="2.0"
                     value={mySidePct}
                     onChange={(e) => setMySidePct(e.target.value)}
                     required
                   />
                 </div>
                 <div>
-                  <label>7. Transfer Charge *</label>
+                  <label>Transfer Charge *</label>
                   <input
                     type="number"
                     step="0.01"
-                    placeholder="20"
                     value={transferCharge}
                     onChange={(e) => setTransferCharge(e.target.value)}
                     required
                   />
                 </div>
                 <div>
-                  <label>12. Status *</label>
+                  <label>Status *</label>
                   <select value={scenarioType} onChange={(e) => setScenarioType(e.target.value)}>
                     <option value="PAID">Paid</option>
                     <option value="PENDING">Pending</option>
                     <option value="UPI_PAYMENT">UPI Payment</option>
-                    <option value="PROCESSING">Processing (Blocked/Stuck)</option>
+                    <option value="PROCESSING">Processing</option>
                   </select>
                 </div>
               </div>
 
               <div className="form-grid-auto">
                 <div>
-                  <label>8. Site Given (2 Decimals)</label>
+                  <label>Site Given</label>
                   <input
                     type="text"
                     className="auto-box"
@@ -1206,11 +1091,11 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   />
                 </div>
                 <div>
-                  <label>9. My Side Amount (Rounded)</label>
+                  <label>My Side</label>
                   <input type="text" className="auto-box" value={formatMoney(mySideAmt)} readOnly />
                 </div>
                 <div>
-                  <label>10. Customer Sent (Rounded)</label>
+                  <label>Customer Sent</label>
                   <input
                     type="text"
                     className="auto-box-payout"
@@ -1219,7 +1104,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   />
                 </div>
                 <div>
-                  <label>11. Net Profit (Rounded)</label>
+                  <label>Profit</label>
                   <input
                     type="text"
                     className="auto-box-profit"
@@ -1229,7 +1114,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                 </div>
                 <div>
                   <button type="submit" className="btn-primary w-full">
-                    <Plus size={16} /> Save Entry
+                    <Plus size={16} /> Save
                   </button>
                 </div>
               </div>
@@ -1238,7 +1123,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
         </form>
       )}
 
-      {/* 5. Main Ledger Table */}
+      {/* Ledger Table */}
       <div ref={tableRef} className="card table-wrap" style={{ scrollMarginTop: '20px' }}>
         {(tableScope === 'RANGE' || statusFilter !== 'ALL' || siteFilter !== 'ALL') && (
           <div
@@ -1255,18 +1140,9 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
             }}
           >
             <span>
-              Showing{' '}
-              <strong>
-                {tableScope === 'RANGE' ? 'Overall Range' : `Daily (${selectedDate})`}
-              </strong>
-              {siteFilter !== 'ALL' && (
-                <>
-                  {' '}
-                  • Site: <strong>{siteFilter}</strong>
-                </>
-              )}{' '}
-              • Filter: <strong>{STATUS_LABELS[statusFilter] || statusFilter}</strong> (
-              {filteredTransactions.length} records)
+              {tableScope === 'RANGE' ? 'Range' : selectedDate}
+              {siteFilter !== 'ALL' ? ` • ${siteFilter}` : ''} •{' '}
+              {STATUS_LABELS[statusFilter] || statusFilter} ({filteredTransactions.length})
             </span>
             <button
               type="button"
@@ -1277,7 +1153,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                 setSiteFilter('ALL');
               }}
             >
-              Reset Filter
+              Reset
             </button>
           </div>
         )}
@@ -1305,7 +1181,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
               },
               {
                 key: 'UPI_PAYMENT',
-                label: `UPI Payment (${formatMoney(
+                label: `UPI (${formatMoney(
                   tableScope === 'RANGE' ? overallUpi : upiMoney
                 )})`,
               },
@@ -1330,7 +1206,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
           <input
             type="text"
             className="search-input-compact"
-            placeholder="Search name, site, or card..."
+            placeholder="Search..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
@@ -1340,28 +1216,26 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
           <thead>
             <tr>
               <th>#</th>
-              <th>1. Name</th>
-              <th className="num">2. Amount Swipe</th>
-              <th className="center">3. Site</th>
-              <th className="center">4. Card</th>
-              <th className="num">5. Site %</th>
-              <th className="num">6. My %</th>
-              <th className="num">7. Trf</th>
-              <th className="num">8. Site Given</th>
-              <th className="num">9. My Side</th>
-              <th className="num">10. Customer Sent</th>
-              <th className="num">11. Profit</th>
-              <th className="center">12. Status</th>
-              <th className="center">13. Actions</th>
+              <th>Name</th>
+              <th className="num">Amount</th>
+              <th className="center">Site</th>
+              <th className="center">Card</th>
+              <th className="num">Site %</th>
+              <th className="num">My %</th>
+              <th className="num">Trf</th>
+              <th className="num">Site Given</th>
+              <th className="num">My Side</th>
+              <th className="num">Sent / Repaid</th>
+              <th className="num">Profit</th>
+              <th className="center">Status</th>
+              <th className="center">Actions</th>
             </tr>
           </thead>
           <tbody>
             {filteredTransactions.map((t, index) => {
               const isTransfer = isTransferTxn(t);
               const showDualSites =
-                isTransfer &&
-                t.targetSite &&
-                t.targetSite.id !== t.site?.id;
+                isTransfer && t.targetSite && t.targetSite.id !== t.site?.id;
               return (
                 <tr key={t.id}>
                   <td>{index + 1}</td>
@@ -1384,11 +1258,6 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   <td className="num">{formatMoney(t.mySideAmount)}</td>
                   <td className="num">
                     <strong>{formatMoney(isTransfer ? t.repaidAmount : t.customerSent)}</strong>
-                    {isTransfer && (
-                      <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-                        Repaid{showDualSites ? ` to ${t.targetSite?.siteCode}` : ''}
-                      </div>
-                    )}
                   </td>
                   <td className="num text-green">
                     <strong>{formatMoney(t.benefitProfit)}</strong>
@@ -1409,25 +1278,13 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                         Due: {formatMoney(t.clientPendingAmount)}
                       </div>
                     )}
-                    {t.settledFromPending && t.status === 'UPI_PAYMENT' && (
-                      <div
-                        style={{
-                          fontSize: '0.68rem',
-                          color: 'var(--success-text)',
-                          fontWeight: 600,
-                          marginTop: '4px',
-                        }}
-                      >
-                        ✓ Cleared Pending via UPI
-                      </div>
-                    )}
                   </td>
                   <td className="center">
                     <div className="action-btn-group">
                       <button
                         type="button"
                         className="icon-action-btn"
-                        title="Edit Entry"
+                        title="Edit"
                         onClick={() => requestActionAuth('EDIT', t)}
                       >
                         <Pencil size={13} /> Edit
@@ -1435,7 +1292,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                       <button
                         type="button"
                         className="icon-action-btn delete"
-                        title="Delete Entry"
+                        title="Delete"
                         onClick={() => requestActionAuth('DELETE', t)}
                       >
                         <Trash2 size={13} />
@@ -1448,8 +1305,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
             {filteredTransactions.length === 0 && (
               <tr>
                 <td colSpan="14" className="empty-row">
-                  No matching transactions{' '}
-                  {tableScope === 'RANGE' ? 'in selected range' : `for ${selectedDate}`}
+                  No records
                 </td>
               </tr>
             )}
@@ -1457,17 +1313,17 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
         </table>
       </div>
 
-      {/* 6. Bottom Site Balances (2 Decimals) & Daily Summary (Rounded) */}
+      {/* Site Balances & Summary */}
       <div className="recon-grid">
         <div className="card">
-          <h4>Site Opening vs. Closing Balance (Decimals Preserved)</h4>
+          <h4>Site Balances</h4>
           <table className="mini-table">
             <thead>
               <tr>
                 <th>Site</th>
-                <th>Opening Bal</th>
-                <th>Closing Bal</th>
-                <th>Net Change</th>
+                <th>Opening</th>
+                <th>Closing</th>
+                <th>Change</th>
               </tr>
             </thead>
             <tbody>
@@ -1509,17 +1365,17 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
         </div>
 
         <div className="card summary-box">
-          <h4>Daily Summary (Rounded)</h4>
+          <h4>Daily Summary</h4>
           <div className="sum-line">
-            <span>Total Money (All Statuses):</span>
+            <span>Total:</span>
             <strong>{formatMoney(totalAllMoney)}</strong>
           </div>
           <div className="sum-line">
-            <span>Total Profit:</span>
+            <span>Profit:</span>
             <strong className="text-green">{formatMoney(totalProfit)}</strong>
           </div>
           <div className="sum-line">
-            <span>Client Pending Due:</span>
+            <span>Pending Due:</span>
             <strong className="text-red">{formatMoney(totalClientPending)}</strong>
           </div>
           <div className="sum-line">
@@ -1527,19 +1383,19 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
             <strong className="text-amber">{formatMoney(totalUpiReceived)}</strong>
           </div>
           <div className="recon-status">
-            <CheckCircle2 size={16} /> All site balances synced
+            <CheckCircle2 size={16} /> Synced
           </div>
         </div>
       </div>
 
-      {/* Modal 1: Action Password Verification */}
+      {/* Action Password Modal */}
       {authModal.open && (
         <div className="modal-backdrop">
           <div className="modal-card" style={{ maxWidth: '390px' }}>
             <div className="modal-header">
               <h4>
                 <ShieldCheck size={18} style={{ color: 'var(--accent)' }} />
-                {authModal.mode === 'DELETE' ? 'Confirm Delete' : 'Unlock Edit'}
+                {authModal.mode === 'DELETE' ? 'Confirm Delete' : 'Action Password'}
               </h4>
               <button
                 type="button"
@@ -1549,21 +1405,10 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                 <X size={16} />
               </button>
             </div>
-            <p
-              style={{
-                fontSize: '0.85rem',
-                color: 'var(--text-secondary)',
-                marginBottom: '1rem',
-              }}
-            >
-              Enter your Action Password to{' '}
-              {authModal.mode === 'DELETE' ? 'delete' : 'edit'}{' '}
-              <strong>{authModal.txn?.customerName}</strong>&apos;s record.
-            </p>
             <form onSubmit={handleConfirmAuth}>
               <input
                 type="password"
-                placeholder="Action Password"
+                placeholder="Password"
                 value={actionPassword}
                 onChange={(e) => setActionPassword(e.target.value)}
                 autoFocus
@@ -1583,7 +1428,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   type="submit"
                   className={authModal.mode === 'DELETE' ? 'btn-danger' : 'btn-primary'}
                 >
-                  {authModal.mode === 'DELETE' ? 'Delete Record' : 'Continue'}
+                  {authModal.mode === 'DELETE' ? 'Delete' : 'Continue'}
                 </button>
               </div>
             </form>
@@ -1591,15 +1436,15 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
         </div>
       )}
 
-      {/* Modal 2: Edit Transaction */}
+      {/* Edit Modal */}
       {editModalOpen && (
         <div className="modal-backdrop">
           <div className="modal-card" style={{ maxWidth: '620px' }}>
             <div className="modal-header">
               <h3>
                 {editForm.scenarioType === 'MONEY_SEND'
-                  ? 'Edit Money Sent (Client Transfer)'
-                  : 'Edit Swipe Entry'}
+                  ? 'Edit Money Sent'
+                  : 'Edit Card Swipe'}
               </h3>
               <button
                 type="button"
@@ -1627,7 +1472,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                     />
                   </div>
                   <div>
-                    <label>Principal Sent *</label>
+                    <label>Amount *</label>
                     <input
                       type="number"
                       step="0.01"
@@ -1639,7 +1484,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                     />
                   </div>
                   <div>
-                    <label>Sent From Site (Deducted) *</label>
+                    <label>Sent Site *</label>
                     <select
                       value={editForm.siteId}
                       onChange={(e) => setEditForm({ ...editForm, siteId: e.target.value })}
@@ -1652,7 +1497,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                     </select>
                   </div>
                   <div>
-                    <label>Repaid To Site (Added) *</label>
+                    <label>Received Site</label>
                     <select
                       value={editForm.targetSiteId}
                       onChange={(e) =>
@@ -1682,7 +1527,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                     />
                   </div>
                   <div>
-                    <label>Interest ₹ (Flat Override)</label>
+                    <label>Interest ₹</label>
                     <input
                       type="number"
                       step="0.01"
@@ -1704,7 +1549,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                     />
                   </div>
                   <div>
-                    <label>Repaid Amount ₹</label>
+                    <label>Repaid ₹</label>
                     <input
                       type="number"
                       step="0.01"
@@ -1824,7 +1669,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                       <option value="PAID">Paid</option>
                       <option value="PENDING">Pending</option>
                       <option value="UPI_PAYMENT">UPI Payment</option>
-                      <option value="PROCESSING">Processing (Blocked/Stuck)</option>
+                      <option value="PROCESSING">Processing</option>
                     </select>
                   </div>
 
@@ -1845,10 +1690,9 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                         </select>
                       </div>
                       <div>
-                        <label>UTR / Reference No (Optional)</label>
+                        <label>UTR / Ref</label>
                         <input
                           type="text"
-                          placeholder="Enter UTR"
                           value={editForm.referenceNo}
                           onChange={(e) =>
                             setEditForm({ ...editForm, referenceNo: e.target.value })
@@ -1876,7 +1720,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   Cancel
                 </button>
                 <button type="submit" className="btn-primary">
-                  Save Changes
+                  Save
                 </button>
               </div>
             </form>
