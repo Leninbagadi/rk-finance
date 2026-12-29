@@ -1391,6 +1391,44 @@ const [cardFromDate, setCardFromDate] = useState('');
           )}
         </table>
       </div>
+          {/* Grand Total Bar */}
+      <div
+        className="card"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '12px',
+          padding: '14px 20px',
+          marginBottom: '1rem',
+          border: '1px solid var(--accent)',
+          background: 'rgba(124, 93, 250, 0.08)',
+        }}
+      >
+        <div>
+          <div
+            style={{
+              fontSize: '0.75rem',
+              color: 'var(--text-muted)',
+              textTransform: 'uppercase',
+              letterSpacing: '0.05em',
+              fontWeight: 600,
+            }}
+          >
+            Grand Total ({filteredTransactions.length} Records)
+          </div>
+          <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+            Amount: <strong>{formatMoney(tableTotals.amount)}</strong> • Sent / Repaid:{' '}
+            <strong>{formatMoney(tableTotals.sentRepaid)}</strong> • Pending:{' '}
+            <strong className="text-red">{formatMoney(tableTotals.pending)}</strong> • Profit:{' '}
+            <strong className="text-green">{formatMoney(tableTotals.profit)}</strong>
+          </div>
+        </div>
+        <div style={{ fontSize: '1.35rem', fontWeight: 700, color: 'var(--accent)' }}>
+          {formatMoney(tableTotals.amount + tableTotals.sentRepaid + tableTotals.pending)}
+        </div>
+      </div>
 
       {/* Site Balances & Summary */}
       <div className="recon-grid">
@@ -1461,25 +1499,11 @@ const [cardFromDate, setCardFromDate] = useState('');
             <span>UPI Received:</span>
             <strong className="text-amber">{formatMoney(totalUpiReceived)}</strong>
           </div>
-          <div
-            className="sum-line"
-            style={{
-              borderTop: '1px solid var(--border-strong)',
-              paddingTop: '8px',
-              marginTop: '6px',
-            }}
-          >
-            <span>Grand Total (Amt + Sent/Repaid + Pending):</span>
-            <strong style={{ color: 'var(--accent)' }}>
-              {formatMoney(
-                tableTotals.amount + tableTotals.sentRepaid + tableTotals.pending
-              )}
-            </strong>
-          </div>
-          
-          <div className="recon-status">
+        
+
+          {/* <div className="recon-status">
             <CheckCircle2 size={16} /> Synced
-          </div>
+          </div> */}
         </div>
       </div>
 
