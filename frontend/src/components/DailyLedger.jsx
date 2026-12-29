@@ -1391,42 +1391,78 @@ const [cardFromDate, setCardFromDate] = useState('');
           )}
         </table>
       </div>
-          {/* Grand Total Bar */}
+          {/* Total Money / End-of-Day Breakdown */}
       <div
         className="card"
         style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '12px',
-          padding: '14px 20px',
+          padding: '16px 20px',
           marginBottom: '1rem',
           border: '1px solid var(--accent)',
           background: 'rgba(124, 93, 250, 0.08)',
         }}
       >
-        <div>
-          <div
-            style={{
-              fontSize: '0.75rem',
-              color: 'var(--text-muted)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-              fontWeight: 600,
-            }}
-          >
-            Grand Total ({filteredTransactions.length} Records)
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '12px',
+          }}
+        >
+          <div>
+            <div
+              style={{
+                fontSize: '0.75rem',
+                color: 'var(--text-muted)',
+                textTransform: 'uppercase',
+                letterSpacing: '0.05em',
+                fontWeight: 600,
+              }}
+            >
+              Total Money Position ({tableScope === 'RANGE' ? 'Range' : selectedDate})
+            </div>
+            <div
+              style={{
+                fontSize: '0.82rem',
+                color: 'var(--text-secondary)',
+                marginTop: '6px',
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '10px',
+              }}
+            >
+              <span>
+                Opening: <strong>{formatSiteMoney(totalOpening)}</strong>
+              </span>
+              <span>•</span>
+              <span>
+                In Sites (Closing): <strong>{formatSiteMoney(totalClosing)}</strong>
+              </span>
+              <span>•</span>
+              <span>
+                Pending to Receive:{' '}
+                <strong className="text-red">{formatMoney(tableTotals.pending)}</strong>
+              </span>
+              <span>•</span>
+              <span>
+                Site Given: <strong>{formatSiteMoney(tableTotals.siteGiven)}</strong>
+              </span>
+              <span>•</span>
+              <span>
+                Profit: <strong className="text-green">{formatMoney(tableTotals.profit)}</strong>
+              </span>
+            </div>
           </div>
-          <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-            Amount: <strong>{formatMoney(tableTotals.amount)}</strong> • Sent / Repaid:{' '}
-            <strong>{formatMoney(tableTotals.sentRepaid)}</strong> • Pending:{' '}
-            <strong className="text-red">{formatMoney(tableTotals.pending)}</strong> • Profit:{' '}
-            <strong className="text-green">{formatMoney(tableTotals.profit)}</strong>
+
+          <div style={{ textAlign: 'right' }}>
+            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+              CLOSING + PENDING
+            </div>
+            <div style={{ fontSize: '1.45rem', fontWeight: 700, color: 'var(--accent)' }}>
+              {formatSiteMoney(totalClosing + tableTotals.pending)}
+            </div>
           </div>
-        </div>
-        <div style={{ fontSize: '1.35rem', fontWeight: 700, color: 'var(--accent)' }}>
-          {formatMoney(tableTotals.amount + tableTotals.sentRepaid + tableTotals.pending)}
         </div>
       </div>
 
