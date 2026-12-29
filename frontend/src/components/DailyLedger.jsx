@@ -48,8 +48,10 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
   const [transactions, setTransactions] = useState([]);
   const [upiPayments, setUpiPayments] = useState([]);
 
-  const [cardFromDate, setCardFromDate] = useState('');
+const [cardFromDate, setCardFromDate] = useState('');
   const [cardToDate, setCardToDate] = useState('');
+  const [draftFromDate, setDraftFromDate] = useState('');
+  const [draftToDate, setDraftToDate] = useState('');
   const [rangeTransactions, setRangeTransactions] = useState([]);
 
   const loadRangeCards = async (from = cardFromDate, to = cardToDate) => {
@@ -428,6 +430,21 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
     return matchesStatus && matchesSite && matchesSearch;
   });
 
+  const tableTotals = filteredTransactions.reduce(
+    (acc, t) => {
+      const isTransfer = isTransferTxn(t);
+      acc.amount += Number(t.amountSwiped || 0);
+      acc.trf += Number(t.transferCharge || 0);
+      acc.siteGiven += Number(t.siteGiven || 0);
+      acc.mySide += Number(t.mySideAmount || 0);
+      acc.sentRepaid += Number(isTransfer ? t.repaidAmount : t.customerSent) || 0;
+      acc.profit += Number(t.benefitProfit || 0);
+      acc.pending += Number(t.clientPendingAmount || 0) + Number(t.ourPendingAmount || 0);
+      return acc;
+    },
+    { amount: 0, trf: 0, siteGiven: 0, mySide: 0, sentRepaid: 0, profit: 0, pending: 0 }
+  );
+
   const paidTxns = transactions.filter(
     (t) => t.status === 'PAID' || t.status === 'SETTLED'
   );
@@ -579,24 +596,37 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
             {cardFromDate || cardToDate ? 'Range Summary' : 'Overall Summary'}
           </strong>
 
-          <div className="overall-range-controls">
+        <div className="overall-range-controls">
             <label style={{ margin: 0, fontSize: '0.75rem' }}>From:</label>
             <input
               type="date"
-              value={cardFromDate}
-              onChange={(e) => setCardFromDate(e.target.value)}
+              value={draftFromDate}
+              onChange={(e) => setDraftFromDate(e.target.value)}
             />
             <label style={{ margin: 0, fontSize: '0.75rem' }}>To:</label>
             <input
               type="date"
-              value={cardToDate}
-              onChange={(e) => setCardToDate(e.target.value)}
+              value={draftToDate}
+              onChange={(e) => setDraftToDate(e.target.value)}
             />
-            {(cardFromDate || cardToDate) && (
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ padding: '4px 12px', fontSize: '0.78rem' }}
+              onClick={() => {
+                setCardFromDate(draftFromDate);
+                setCardToDate(draftToDate);
+              }}
+            >
+              Filter
+            </button>
+            {(draftFromDate || draftToDate || cardFromDate || cardToDate) && (
               <button
                 type="button"
                 className="btn-sm-secondary"
                 onClick={() => {
+                  setDraftFromDate('');
+                  setDraftToDate('');
                   setCardFromDate('');
                   setCardToDate('');
                 }}
@@ -1237,7 +1267,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
         <table className="ledger-table">
           <thead>
             <tr>
-              <th>#</th>
+              <th>S.No</th>
               <th>Name</th>
               <th>DATE</th>
               <th className="num">Amount</th>
@@ -1265,7 +1295,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   <td>
                     <strong>{t.customerName}</strong>
                   </td>
-                  <td style={{ whiteSpace: 'nowrap', color: '#9ca3af', fontSize: '0.85rem' }}>
+                  <td style={{ whiteSpace: 'nowrap', color: '#9ca3af', fontSize: '0.85rem', fontWeight: '600' }}>
   {formatTxnDate(t.txnDate)}
 </td>
                   <td className="num">{formatMoney(t.amountSwiped)}</td>
@@ -1330,12 +1360,35 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
             })}
             {filteredTransactions.length === 0 && (
               <tr>
-                <td colSpan="14" className="empty-row">
+                <td colSpan="15" className="empty-row">
                   No records
                 </td>
               </tr>
             )}
           </tbody>
+          {filteredTransactions.length > 0 && (
+            <tfoot>
+              <tr
+                style={{
+                  background: 'rgba(99, 102, 241, 0.12)',
+                  borderTop: '2px solid rgba(99, 102, 241, 0.45)',
+                  fontWeight: 700,
+                }}
+              >
+                <td colSpan="3" style={{ padding: '12px 10px' }}>
+                  TOTAL ({filteredTransactions.length})
+                </td>
+                <td className="num">{formatMoney(tableTotals.amount)}</td>
+                <td colSpan="4"></td>
+                <td className="num">{formatMoney(tableTotals.trf)}</td>
+                <td className="num">{formatSiteMoney(tableTotals.siteGiven)}</td>
+                <td className="num">{formatMoney(tableTotals.mySide)}</td>
+                <td className="num">{formatMoney(tableTotals.sentRepaid)}</td>
+                <td className="num text-green">{formatMoney(tableTotals.profit)}</td>
+                <td colSpan="2"></td>
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
 
@@ -1408,6 +1461,22 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
             <span>UPI Received:</span>
             <strong className="text-amber">{formatMoney(totalUpiReceived)}</strong>
           </div>
+          <div
+            className="sum-line"
+            style={{
+              borderTop: '1px solid var(--border-strong)',
+              paddingTop: '8px',
+              marginTop: '6px',
+            }}
+          >
+            <span>Grand Total (Amt + Sent/Repaid + Pending):</span>
+            <strong style={{ color: 'var(--accent)' }}>
+              {formatMoney(
+                tableTotals.amount + tableTotals.sentRepaid + tableTotals.pending
+              )}
+            </strong>
+          </div>
+          
           <div className="recon-status">
             <CheckCircle2 size={16} /> Synced
           </div>
