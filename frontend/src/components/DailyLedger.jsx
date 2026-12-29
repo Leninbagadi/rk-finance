@@ -326,6 +326,13 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
       showToast(msg, 'error');
     }
   };
+  
+  const formatTxnDate = (isoDate) => {
+  if (!isoDate) return '-';
+  const [y, m, d] = String(isoDate).split('-');
+  if (!y || !m || !d) return isoDate;
+  return `${d}-${m}-${y}`; // e.g., 18-12-2026
+};
 
   const handleSaveEdit = async (e) => {
     e.preventDefault();
@@ -1232,6 +1239,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
             <tr>
               <th>#</th>
               <th>Name</th>
+              <th>DATE</th>
               <th className="num">Amount</th>
               <th className="center">Site</th>
               <th className="center">Card</th>
@@ -1257,6 +1265,9 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
                   <td>
                     <strong>{t.customerName}</strong>
                   </td>
+                  <td style={{ whiteSpace: 'nowrap', color: '#9ca3af', fontSize: '0.85rem' }}>
+  {formatTxnDate(t.txnDate)}
+</td>
                   <td className="num">{formatMoney(t.amountSwiped)}</td>
                   <td className="center">
                     <span className="badge">
