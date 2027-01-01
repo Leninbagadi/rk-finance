@@ -439,7 +439,14 @@ const [cardFromDate, setCardFromDate] = useState('');
       acc.mySide += Number(t.mySideAmount || 0);
       acc.sentRepaid += Number(isTransfer ? t.repaidAmount : t.customerSent) || 0;
       acc.profit += Number(t.benefitProfit || 0);
-      acc.pending += Number(t.clientPendingAmount || 0) + Number(t.ourPendingAmount || 0);
+     const isPending = t.status === 'PENDING' || t.status === 'PARTIAL';
+      if (isPending) {
+        if (isTransfer || Number(t.clientPendingAmount || 0) > 0) {
+          acc.pending += Number(t.clientPendingAmount || 0);
+        } else {
+          acc.pending += Number(t.amountSwiped || 0);
+        }
+      }
       return acc;
     },
     { amount: 0, trf: 0, siteGiven: 0, mySide: 0, sentRepaid: 0, profit: 0, pending: 0 }
@@ -1391,14 +1398,15 @@ const [cardFromDate, setCardFromDate] = useState('');
           )}
         </table>
       </div>
-          {/* Total Money / End-of-Day Breakdown */}
+         {/* Total Money / End-of-Day Breakdown */}
       <div
         className="card"
         style={{
           padding: '16px 20px',
           marginBottom: '1rem',
           border: '1px solid var(--accent)',
-          background: 'rgba(124, 93, 250, 0.08)',
+          background: 'var(--bg-card, var(--surface, #1e293b))',
+          color: 'var(--text-main, #f8fafc)',
         }}
       >
         <div
