@@ -1404,9 +1404,9 @@ const [cardFromDate, setCardFromDate] = useState('');
         style={{
           padding: '16px 20px',
           marginBottom: '1rem',
-          border: '1px solid var(--accent)',
-          background: 'var(--bg-card, #111827)',
-          color: 'var(--text-main, #f9fafc)',
+          border: '1px solid #3b82f6',
+          background: '#0f172a',
+          color: '#f8fafc',
         }}
       >
         <div
@@ -1422,18 +1422,18 @@ const [cardFromDate, setCardFromDate] = useState('');
             <div
               style={{
                 fontSize: '0.75rem',
-                color: 'var(--text-muted)',
+                color: '#cbd5e1',
                 textTransform: 'uppercase',
                 letterSpacing: '0.05em',
-                fontWeight: 600,
+                fontWeight: 700,
               }}
             >
               Total Money Position ({tableScope === 'RANGE' ? 'Range' : selectedDate})
             </div>
             <div
               style={{
-                fontSize: '0.82rem',
-                color: 'var(--text-secondary)',
+                fontSize: '0.85rem',
+                color: '#e2e8f0',
                 marginTop: '6px',
                 display: 'flex',
                 flexWrap: 'wrap',
@@ -1441,33 +1441,33 @@ const [cardFromDate, setCardFromDate] = useState('');
               }}
             >
               <span>
-                Opening: <strong>{formatSiteMoney(totalOpening)}</strong>
+                Opening: <strong style={{ color: '#ffffff' }}>{formatSiteMoney(totalOpening)}</strong>
               </span>
-              <span>•</span>
+              <span style={{ color: '#64748b' }}>•</span>
               <span>
-                In Sites (Closing): <strong>{formatSiteMoney(totalClosing)}</strong>
+                In Sites (Closing): <strong style={{ color: '#ffffff' }}>{formatSiteMoney(totalClosing)}</strong>
               </span>
-              <span>•</span>
+              <span style={{ color: '#64748b' }}>•</span>
               <span>
                 Pending to Receive:{' '}
-                <strong className="text-red">{formatMoney(tableTotals.pending)}</strong>
+                <strong style={{ color: '#fb7185' }}>{formatMoney(tableTotals.pending)}</strong>
               </span>
-              <span>•</span>
+              <span style={{ color: '#64748b' }}>•</span>
               <span>
-                Site Given: <strong>{formatSiteMoney(tableTotals.siteGiven)}</strong>
+                Site Given: <strong style={{ color: '#ffffff' }}>{formatSiteMoney(tableTotals.siteGiven)}</strong>
               </span>
-              <span>•</span>
+              <span style={{ color: '#64748b' }}>•</span>
               <span>
-                Profit: <strong className="text-green">{formatMoney(tableTotals.profit)}</strong>
+                Profit: <strong style={{ color: '#34d399' }}>{formatMoney(tableTotals.profit)}</strong>
               </span>
             </div>
           </div>
 
           <div style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+            <div style={{ fontSize: '0.7rem', color: '#cbd5e1', fontWeight: 700 }}>
               CLOSING + PENDING
             </div>
-            <div style={{ fontSize: '1.45rem', fontWeight: 700, color: 'var(--accent)' }}>
+            <div style={{ fontSize: '1.45rem', fontWeight: 700, color: '#60a5fa' }}>
               {formatSiteMoney(totalClosing + tableTotals.pending)}
             </div>
           </div>
