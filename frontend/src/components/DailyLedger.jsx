@@ -1405,8 +1405,8 @@ const [cardFromDate, setCardFromDate] = useState('');
           padding: '16px 20px',
           marginBottom: '1rem',
           border: '1px solid var(--accent)',
-          background: 'var(--bg-card, var(--surface, #1e293b))',
-          color: 'var(--text-main, #f8fafc)',
+          background: 'var(--bg-card, #111827)',
+          color: 'var(--text-main, #f9fafc)',
         }}
       >
         <div
