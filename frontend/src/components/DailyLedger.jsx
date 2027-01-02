@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from 'react';
 import api from '../api';
 import { exportToExcel, exportToPDF } from '../utils/exportReports';
 import {
-  CheckCircle2,
   FileSpreadsheet,
   FileText,
   Plus,
@@ -41,6 +40,12 @@ const formatSiteMoney = (val) =>
 const isTransferTxn = (t) =>
   t.scenarioType === 'MONEY_SEND' || t.cardType === 'TRANSFER';
 
+const getRowPending = (t) => {
+  const isPending = t.status === 'PENDING' || t.status === 'PARTIAL';
+  if (!isPending) return 0;
+  return Number(t.clientPendingAmount || 0);
+};
+
 export default function DailyLedger({ selectedDate, setSelectedDate }) {
   const [sites, setSites] = useState([]);
   const [cards, setCards] = useState([]);
@@ -48,7 +53,7 @@ export default function DailyLedger({ selectedDate, setSelectedDate }) {
   const [transactions, setTransactions] = useState([]);
   const [upiPayments, setUpiPayments] = useState([]);
 
-const [cardFromDate, setCardFromDate] = useState('');
+  const [cardFromDate, setCardFromDate] = useState('');
   const [cardToDate, setCardToDate] = useState('');
   const [draftFromDate, setDraftFromDate] = useState('');
   const [draftToDate, setDraftToDate] = useState('');
@@ -82,12 +87,7 @@ const [cardFromDate, setCardFromDate] = useState('');
     rPaidTxns.reduce((s, t) => s + Number(t.amountSwiped || 0), 0) +
     partialSettledRange;
 
-  const overallPending = rPendingTxns.reduce((s, t) => {
-    if (isTransferTxn(t) || Number(t.clientPendingAmount || 0) > 0) {
-      return s + Number(t.clientPendingAmount || 0);
-    }
-    return s + Number(t.amountSwiped || 0);
-  }, 0);
+  const overallPending = rPendingTxns.reduce((s, t) => s + getRowPending(t), 0);
 
   const overallUpi = rUpiTxns.reduce((s, t) => s + Number(t.amountSwiped || 0), 0);
   const overallProcessing = rProcessingTxns.reduce(
@@ -157,6 +157,11 @@ const [cardFromDate, setCardFromDate] = useState('');
     interestPct: '',
     interestAmount: '',
     repaidAmount: '',
+    clientPendingAmount: 0,
+    newRepayAmount: '',
+    repayDate: selectedDate,
+    repaySiteId: '',
+    repayNotes: '',
     notes: '',
     status: 'PAID',
     upiApp: 'PhonePe',
@@ -247,8 +252,7 @@ const [cardFromDate, setCardFromDate] = useState('');
           notes,
           scenarioType: 'MONEY_SEND',
         });
-      }
-       else {
+      } else {
         await api.post('/ledger/transactions', {
           txnDate: selectedDate,
           customerName,
@@ -308,6 +312,11 @@ const [cardFromDate, setCardFromDate] = useState('');
           interestPct: txn.interestPct ?? txn.mySidePct ?? '',
           interestAmount: txn.interestAmount ?? txn.mySideAmount ?? '',
           repaidAmount: txn.repaidAmount ?? 0,
+          clientPendingAmount: txn.clientPendingAmount ?? 0,
+          newRepayAmount: '',
+          repayDate: selectedDate,
+          repaySiteId: txn.targetSite?.id || txn.site?.id || '',
+          repayNotes: '',
           notes: txn.notes || '',
           status: txn.status === 'BLOCKED' ? 'PROCESSING' : txn.status,
           upiApp: 'PhonePe',
@@ -328,13 +337,13 @@ const [cardFromDate, setCardFromDate] = useState('');
       showToast(msg, 'error');
     }
   };
-  
+
   const formatTxnDate = (isoDate) => {
-  if (!isoDate) return '-';
-  const [y, m, d] = String(isoDate).split('-');
-  if (!y || !m || !d) return isoDate;
-  return `${d}-${m}-${y}`; // e.g., 18-12-2026
-};
+    if (!isoDate) return '-';
+    const [y, m, d] = String(isoDate).split('-');
+    if (!y || !m || !d) return isoDate;
+    return `${d}-${m}-${y}`;
+  };
 
   const handleSaveEdit = async (e) => {
     e.preventDefault();
@@ -378,6 +387,17 @@ const [cardFromDate, setCardFromDate] = useState('');
       await api.put(`/ledger/transactions/${editForm.id}`, payload, {
         headers: { 'X-Action-Password': verifiedPassword },
       });
+
+      if (isEditingTransfer && parseFloat(editForm.newRepayAmount) > 0) {
+        await api.post(`/ledger/transactions/${editForm.id}/repay`, {
+          amount: parseFloat(editForm.newRepayAmount),
+          paymentDate: editForm.repayDate || selectedDate,
+          receivedSiteId:
+            editForm.repaySiteId || editForm.targetSiteId || editForm.siteId,
+          notes: editForm.repayNotes || '',
+        });
+      }
+
       setEditModalOpen(false);
       setVerifiedPassword('');
       showToast('Updated.', 'success');
@@ -439,14 +459,7 @@ const [cardFromDate, setCardFromDate] = useState('');
       acc.mySide += Number(t.mySideAmount || 0);
       acc.sentRepaid += Number(isTransfer ? t.repaidAmount : t.customerSent) || 0;
       acc.profit += Number(t.benefitProfit || 0);
-     const isPending = t.status === 'PENDING' || t.status === 'PARTIAL';
-      if (isPending) {
-        if (isTransfer || Number(t.clientPendingAmount || 0) > 0) {
-          acc.pending += Number(t.clientPendingAmount || 0);
-        } else {
-          acc.pending += Number(t.amountSwiped || 0);
-        }
-      }
+      acc.pending += getRowPending(t);
       return acc;
     },
     { amount: 0, trf: 0, siteGiven: 0, mySide: 0, sentRepaid: 0, profit: 0, pending: 0 }
@@ -471,12 +484,7 @@ const [cardFromDate, setCardFromDate] = useState('');
     paidTxns.reduce((s, t) => s + Number(t.amountSwiped || 0), 0) +
     partialSettledToday;
 
-  const pendingMoney = pendingTxns.reduce((s, t) => {
-    if (isTransferTxn(t) || Number(t.clientPendingAmount || 0) > 0) {
-      return s + Number(t.clientPendingAmount || 0);
-    }
-    return s + Number(t.amountSwiped || 0);
-  }, 0);
+  const pendingMoney = pendingTxns.reduce((s, t) => s + getRowPending(t), 0);
 
   const upiMoney = upiTxns.reduce((s, t) => s + Number(t.amountSwiped || 0), 0);
   const processingMoney = processingTxns.reduce(
@@ -603,7 +611,7 @@ const [cardFromDate, setCardFromDate] = useState('');
             {cardFromDate || cardToDate ? 'Range Summary' : 'Overall Summary'}
           </strong>
 
-        <div className="overall-range-controls">
+          <div className="overall-range-controls">
             <label style={{ margin: 0, fontSize: '0.75rem' }}>From:</label>
             <input
               type="date"
@@ -1287,6 +1295,7 @@ const [cardFromDate, setCardFromDate] = useState('');
               <th className="num">My Side</th>
               <th className="num">Sent / Repaid</th>
               <th className="num">Profit</th>
+              <th className="num">Pending</th>
               <th className="center">Status</th>
               <th className="center">Actions</th>
             </tr>
@@ -1303,8 +1312,8 @@ const [cardFromDate, setCardFromDate] = useState('');
                     <strong>{t.customerName}</strong>
                   </td>
                   <td style={{ whiteSpace: 'nowrap', color: '#9ca3af', fontSize: '0.85rem', fontWeight: '600' }}>
-  {formatTxnDate(t.txnDate)}
-</td>
+                    {formatTxnDate(t.txnDate)}
+                  </td>
                   <td className="num">{formatMoney(t.amountSwiped)}</td>
                   <td className="center">
                     <span className="badge">
@@ -1324,6 +1333,15 @@ const [cardFromDate, setCardFromDate] = useState('');
                   </td>
                   <td className="num text-green">
                     <strong>{formatMoney(t.benefitProfit)}</strong>
+                  </td>
+                  <td className="num">
+                    {getRowPending(t) > 0 ? (
+                      <strong style={{ color: '#f43f5e' }}>
+                        {formatMoney(getRowPending(t))}
+                      </strong>
+                    ) : (
+                      <span style={{ color: 'var(--text-muted)' }}>-</span>
+                    )}
                   </td>
                   <td className="center">
                     <span className={`status-badge status-${t.status.toLowerCase()}`}>
@@ -1367,7 +1385,7 @@ const [cardFromDate, setCardFromDate] = useState('');
             })}
             {filteredTransactions.length === 0 && (
               <tr>
-                <td colSpan="15" className="empty-row">
+                <td colSpan="16" className="empty-row">
                   No records
                 </td>
               </tr>
@@ -1392,13 +1410,17 @@ const [cardFromDate, setCardFromDate] = useState('');
                 <td className="num">{formatMoney(tableTotals.mySide)}</td>
                 <td className="num">{formatMoney(tableTotals.sentRepaid)}</td>
                 <td className="num text-green">{formatMoney(tableTotals.profit)}</td>
+                <td className="num" style={{ color: '#f43f5e' }}>
+                  {formatMoney(tableTotals.pending)}
+                </td>
                 <td colSpan="2"></td>
               </tr>
             </tfoot>
           )}
         </table>
       </div>
-         {/* Total Money / End-of-Day Breakdown */}
+
+      {/* Total Money / End-of-Day Breakdown */}
       <div
         className="card"
         style={{
@@ -1543,11 +1565,6 @@ const [cardFromDate, setCardFromDate] = useState('');
             <span>UPI Received:</span>
             <strong className="text-amber">{formatMoney(totalUpiReceived)}</strong>
           </div>
-        
-
-          {/* <div className="recon-status">
-            <CheckCircle2 size={16} /> Synced
-          </div> */}
         </div>
       </div>
 
@@ -1712,22 +1729,90 @@ const [cardFromDate, setCardFromDate] = useState('');
                     />
                   </div>
                   <div>
-                    <label>Repaid ₹</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={editForm.repaidAmount}
-                      onChange={(e) =>
-                        setEditForm({ ...editForm, repaidAmount: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div>
                     <label>Notes</label>
                     <input
                       type="text"
                       value={editForm.notes}
                       onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label>Repaid So Far (Read-only)</label>
+                    <input
+                      type="text"
+                      value={formatMoney(editForm.repaidAmount)}
+                      readOnly
+                    />
+                  </div>
+                  <div>
+                    <label>Pending Due</label>
+                    <input
+                      type="text"
+                      value={formatMoney(editForm.clientPendingAmount)}
+                      readOnly
+                      style={{ color: '#f43f5e', fontWeight: 700 }}
+                    />
+                  </div>
+
+                  {/* Add New Dated Repayment */}
+                  <div
+                    style={{
+                      gridColumn: '1 / -1',
+                      borderTop: '1px solid var(--border-strong)',
+                      paddingTop: '0.75rem',
+                      marginTop: '0.25rem',
+                    }}
+                  >
+                    <strong style={{ fontSize: '0.82rem', color: 'var(--accent)' }}>
+                      + Log New Repayment (Optional)
+                    </strong>
+                  </div>
+                  <div>
+                    <label>Payment Date</label>
+                    <input
+                      type="date"
+                      value={editForm.repayDate}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, repayDate: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label>Received Site</label>
+                    <select
+                      value={editForm.repaySiteId}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, repaySiteId: e.target.value })
+                      }
+                    >
+                      {sites.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.siteCode}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label>New Repayment ₹</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="e.g. 12000"
+                      value={editForm.newRepayAmount}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, newRepayAmount: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label>Repayment Note</label>
+                    <input
+                      type="text"
+                      value={editForm.repayNotes}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, repayNotes: e.target.value })
+                      }
                     />
                   </div>
                 </div>
